@@ -3139,3 +3139,12 @@ export function isMissingFileError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
   return /\bENOENT\b|no such file/i.test(message);
 }
+
+/**
+ * Whether a scrolled list is at its newest line. A few pixels of slack, because
+ * a zoomed or high-density screen can leave a fractional gap at the bottom that
+ * the reader cannot see and could not scroll away.
+ */
+export function isAtBottom(scrollTop: number, clientHeight: number, scrollHeight: number, slack = 24): boolean {
+  return scrollHeight - scrollTop - clientHeight <= slack;
+}

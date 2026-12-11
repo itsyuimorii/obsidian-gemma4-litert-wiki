@@ -100,6 +100,7 @@ export const zh: Language = {
     'chat.edit.replaces.one': '会替换后面的 {n} 条消息',
     'chat.edit.replaces.other': '会替换后面的 {n} 条消息',
     'chat.cancel': '取消',
+    'chat.newest': '回到最新',
     'chat.askAgain': '重新提问',
 
     'chat.answer.copy': '复制回答',
