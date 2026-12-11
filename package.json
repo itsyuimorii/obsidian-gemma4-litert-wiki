@@ -22,5 +22,10 @@
   },
   "dependencies": {
     "@litert-lm/core": "0.18.0"
+  },
+  "overrides": {
+    "eslint-plugin-obsidianmd": {
+      "eslint": "$eslint"
+    }
   }
 }

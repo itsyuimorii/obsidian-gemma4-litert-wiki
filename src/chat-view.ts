@@ -590,7 +590,7 @@ export class ChatView extends ItemView {
    * vault.
    */
   private async refreshWikiEmpty(): Promise<void> {
-    let empty = true;
+    let empty: boolean;
     try {
       empty = (await readIndexEntries(this.app.vault)).length === 0;
     } catch {
@@ -2070,7 +2070,7 @@ export class ChatView extends ItemView {
     const cached = this.expansions.get(key);
     if (cached) return cached;
     if (!key || ([...key.matchAll(/\S+/g)].length >= 5 && key.length > 24)) return [];
-    let terms: string[] = [];
+    let terms: string[];
     let conversation: Conversation | undefined;
     try {
       const engine = await this.plugin.ensureEngine(() => undefined);

@@ -81,7 +81,7 @@ async function downloadResumable(
   onProgress: (p: DownloadProgress) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  let startByte = 0;
+  let startByte: number;
   try {
     startByte = fs.statSync(partial).size;
   } catch {
@@ -113,7 +113,7 @@ async function downloadResumable(
 
   // total = full file size. With 206 the Content-Range tail is the total;
   // with 200 it's the Content-Length.
-  let total = 0;
+  let total: number;
   const contentRange = response.headers.get('content-range');
   if (resuming && contentRange) {
     total = Number(contentRange.split('/')[1]) || 0;
