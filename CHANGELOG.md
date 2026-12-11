@@ -4,6 +4,19 @@ All notable changes to this plugin are recorded here. Versions follow
 [semantic versioning](https://semver.org/); the store reads them from
 `manifest.json` and `versions.json`.
 
+## 1.0.29 — 2026-12-10
+
+The chat stops pulling you to the bottom while you read an older answer.
+
+- **Reading an older answer no longer gets interrupted** (#198). Every new
+  message, and every piece of an answer as it streamed in, scrolled the
+  chat to the bottom: ask a new question while finishing the last answer
+  and you were pulled away, and you could not scroll back up until the
+  answer was done. The chat now follows new messages only while you are
+  already at the bottom. Scroll up and it stays where you are; a
+  **Back to newest** button above the message box takes you down, and
+  turns to the accent colour when something new has arrived below.
+
 ## 1.0.28 — 2026-11-16
 
 Two fixes: deleting several pages at once cleans up once instead of
