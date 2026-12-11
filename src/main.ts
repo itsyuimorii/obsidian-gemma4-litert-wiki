@@ -647,7 +647,7 @@ export default class LiteRtSpikePlugin extends Plugin {
             0
           );
         this.runApproved(say('op.wikiFolder'), async () => {
-          let lost = 0;
+          let lost: number;
           try {
             lost = countPages(file);
           } catch {
@@ -3691,7 +3691,7 @@ export default class LiteRtSpikePlugin extends Plugin {
     // the actual fix — and, more importantly, to NOT widen in the case that
     // looks identical from the outside. See nextOutputCap.
     let cap = prompt.outputTokens;
-    let failure: { reason: ParseFailure | null; repetitive: boolean } | null = null;
+    let failure: { reason: ParseFailure | null; repetitive: boolean } | null;
 
     for (let attempt = 1; attempt <= 2; attempt++) {
       onProgress(t(attempt === 1 ? 'status.extracting' : 'status.extractingRetry'));
