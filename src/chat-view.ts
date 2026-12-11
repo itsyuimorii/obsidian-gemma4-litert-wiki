@@ -16,6 +16,7 @@ import {
   subjectOf,
   followUpQuery,
   groundingKeyFor,
+  isAtBottom,
   pickHistory,
   VAULT_MATCH_MIN,
   vaultHistoryText,
@@ -505,6 +506,14 @@ export class ChatView extends ItemView {
   /** The one mode switch under the box: names the mode, opens the menu of all three. */
   private scopeButton: HTMLButtonElement | null = null;
   private inputWrap!: HTMLElement;
+  /**
+   * Whether new messages pull the list down with them. True while the reader
+   * is at the bottom; scrolling up turns it off, so an answer streaming in, or
+   * a new question, no longer drags them away from what they were reading.
+   */
+  private followNewest = true;
+  /** Shown while the reader is above the newest message; takes them back. */
+  private newestButton!: HTMLButtonElement;
   /** The one-time pointer at the scope button, shown under a first answer. */
   private scopeHintEl: HTMLElement | null = null;
   /** The open scope menu, and what removes its outside-click listener. */
@@ -1003,6 +1012,7 @@ export class ChatView extends ItemView {
     this.turns = [];
     this.messagesEl.empty();
     this.buildEmptyState();
+    this.scrollToBottom({ force: true });
     // The saved copy goes too, or the next open would bring the thread back.
     void this.persistThread();
   }
@@ -1154,7 +1164,7 @@ export class ChatView extends ItemView {
       const lead = from === 'session' ? t('chat.restored.session') : t('chat.restored.history');
       this.appendInfoMessage(t('chat.restored.moved', { lead, name }));
     }
-    this.scrollToBottom();
+    this.scrollToBottom({ force: true });
   }
 
   private autoGrowInput() {
@@ -1250,12 +1260,25 @@ export class ChatView extends ItemView {
     // Message list with an empty-state hint shown until the first send.
     this.messagesEl = container.createDiv({ cls: 'gemma4-chat-messages' });
     this.buildEmptyState();
+    // Only the reader's own scrolling changes this. Content growing under a
+    // reader who is following fires no scroll event, so they stay followed.
+    this.registerDomEvent(this.messagesEl, 'scroll', () => {
+      const el = this.messagesEl;
+      this.followNewest = isAtBottom(el.scrollTop, el.clientHeight, el.scrollHeight);
+      this.newestButton.toggle(!this.followNewest);
+      if (this.followNewest) this.newestButton.removeClass('is-new');
+    });
 
     // Input area, concept D: suggestion chips above one unified composer
     // card (Claudian-style) holding context pills, a borderless textarea,
     // and a hairline toolbar — the scope button left, tools middle, send right.
     const inputWrap = container.createDiv({ cls: 'gemma4-chat-input-wrap' });
     this.inputWrap = inputWrap;
+    this.newestButton = inputWrap.createEl('button', { cls: 'gemma4-chat-newest' });
+    setIcon(this.newestButton.createSpan({ cls: 'gemma4-chat-newest-icon' }), 'arrow-down');
+    this.newestButton.createSpan({ text: t('chat.newest') });
+    this.newestButton.hide();
+    this.newestButton.addEventListener('click', () => this.scrollToBottom({ force: true }));
     this.suggestionRow = inputWrap.createDiv({ cls: 'gemma4-chat-suggestion-row' });
     const composer = inputWrap.createDiv({ cls: 'gemma4-composer' });
     this.contextRow = composer.createDiv({ cls: 'gemma4-chat-context-row' });
@@ -1983,8 +2006,21 @@ export class ChatView extends ItemView {
     return path;
   }
 
-  private scrollToBottom() {
+  /**
+   * Follows the newest message, unless the reader has scrolled up to read
+   * something older: then it leaves them there and marks the button that
+   * brings them back, so they know something arrived below. `force` is for
+   * the reader asking to go there, and for a thread opened fresh.
+   */
+  private scrollToBottom({ force = false } = {}) {
+    if (force) this.followNewest = true;
+    if (!this.followNewest) {
+      this.newestButton.addClass('is-new');
+      return;
+    }
     this.messagesEl.scrollTo({ top: this.messagesEl.scrollHeight });
+    this.newestButton.hide();
+    this.newestButton.removeClass('is-new');
   }
 
   /**

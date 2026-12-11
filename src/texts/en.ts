@@ -108,6 +108,7 @@ const texts = {
   'chat.edit.replaces.one': 'Replaces {n} later message',
   'chat.edit.replaces.other': 'Replaces {n} later messages',
   'chat.cancel': 'Cancel',
+  'chat.newest': 'Back to newest',
   'chat.askAgain': 'Ask again',
 
   'chat.answer.copy': 'Copy answer',

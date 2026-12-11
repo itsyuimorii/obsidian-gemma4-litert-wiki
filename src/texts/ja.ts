@@ -101,6 +101,7 @@ export const ja: Language = {
     'chat.edit.replaces.one': '以降の {n} 件のメッセージを置き換えます',
     'chat.edit.replaces.other': '以降の {n} 件のメッセージを置き換えます',
     'chat.cancel': 'キャンセル',
+    'chat.newest': '最新へ戻る',
     'chat.askAgain': '聞き直す',
 
     'chat.answer.copy': '回答をコピー',

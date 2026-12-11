@@ -934,6 +934,42 @@
   padding: 10px 14px 14px;
 }
 
+/* Floats just above the composer while the reader is scrolled up. The accent
+   says something arrived below since they left. */
+.gemma4-chat .gemma4-chat-newest {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  cursor: pointer;
+}
+
+.gemma4-chat .gemma4-chat-newest.is-new {
+  color: var(--gemma4-brand-text);
+  border-color: var(--gemma4-brand);
+}
+
+.gemma4-chat-newest-icon {
+  display: flex;
+}
+
+.gemma4-chat-newest-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* Concept D: one bordered composer card holds pills, textarea, toolbar. */
 .gemma4-composer {
   display: flex;
