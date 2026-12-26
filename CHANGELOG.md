@@ -4,6 +4,19 @@ All notable changes to this plugin are recorded here. Versions follow
 [semantic versioning](https://semver.org/); the store reads them from
 `manifest.json` and `versions.json`.
 
+## Unreleased
+
+- **What Improve and Suggest tags & links wrote can be put back.** They are
+  the two commands that write into a note you wrote, and both show a
+  preview first, but a preview is read before the write and regretted
+  after it. Each write now keeps the text from before it, for 30 days (the
+  last 50 writes), in the plugin's own folder rather than your vault. The
+  notice after a write has an **Undo** button, and the new **AI edit
+  history** command lists every write, shows what a restore would change,
+  and puts the earlier version back. If you edited the note after the
+  write, it says so and asks before removing those edits; a restore is
+  recorded too, so it can be undone in turn.
+
 ## 1.0.29 — 2026-12-10
 
 The chat stops pulling you to the bottom while you read an older answer.

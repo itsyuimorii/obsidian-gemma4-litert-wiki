@@ -117,7 +117,7 @@ If none of those apply, the rest of this page is for you.
 
 ## ✨ Features at a glance
 
-Thirteen commands, and this is what they add up to. Every row is covered in
+Fourteen commands, and this is what they add up to. Every row is covered in
 detail below; the full command list is under
 [Current commands](#️-current-commands).
 
@@ -131,8 +131,8 @@ detail below; the full command list is under
 | **Improve** | Rewrites structure and typos, preserving your wording and voice | **Yes**, always previewed |
 | **Suggest tags & links** | Proposes frontmatter tags and wiki links for the open note | **Yes**, always previewed |
 
-Two of the thirteen write into a note you wrote, both behind a preview. The
-rest build and maintain a layer beside your notes and never touch them.
+Two of the fourteen write into a note you wrote, both behind a preview, and
+either write can be put back from **AI edit history**. The rest build and maintain a layer beside your notes and never touch them.
 
 <p align="center"><img src="assets/poster/poster-p03.png" alt="Three layers: your notes (yours, immutable), gemma-wiki (the model maintains it), schema.md (yours, the rules)." width="900"></p>
 
@@ -158,7 +158,7 @@ In every mode: answers stream in from a model running inside Obsidian's own proc
 
 ## 🔁 What to run when
 
-Thirteen commands, four habits. Everything else is occasional.
+Fourteen commands, four habits. Everything else is occasional.
 
 | When | Run | Why |
 |---|---|---|
@@ -177,7 +177,7 @@ If you use [Obsidian Web Clipper](https://obsidian.md/clipper), its `Clippings` 
 
 ## ⌨️ Current commands
 
-All of these are on the command palette (<kbd>Cmd/Ctrl</kbd> + <kbd>P</kbd>) under *Gemma Wiki*: thirteen for everyday use, and seven `[Test]` diagnostics that stay hidden unless you turn them on.
+All of these are on the command palette (<kbd>Cmd/Ctrl</kbd> + <kbd>P</kbd>) under *Gemma Wiki*: fourteen for everyday use, and seven `[Test]` diagnostics that stay hidden unless you turn them on.
 
 **Ask**
 
@@ -214,6 +214,7 @@ All of these are on the command palette (<kbd>Cmd/Ctrl</kbd> + <kbd>P</kbd>) und
 | Command | What it does |
 |---|---|
 | **Improve formatting of active note (local Gemma)** | Structure, lists and typos only; wording and voice preserved. Long notes are split on headings and blank lines into passes that each fit the context window, rewritten one pass at a time and stitched back byte-exactly; you are told the pass count before it starts. A selection narrows it to one section. Full-result preview before anything is written. |
+| **AI edit history (undo Improve and Suggest)** | Every write Improve or Suggest tags & links makes into one of your notes keeps the text from before it, for 30 days (the last 50 writes). The notice after a write carries **Undo**; this opens the full list, shows what a restore would change, and puts the earlier version back. If you edited the note afterwards, it says so and asks before removing those edits. Kept in the plugin's folder, not in your vault. |
 
 **Setup and diagnostics**
 
