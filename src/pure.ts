@@ -531,6 +531,8 @@ export interface HistoryTurn {
   content: string;
   grounding?: string;
   historyText?: string;
+  /** A compacted summary of the turns before it under the same grounding. */
+  summary?: boolean;
 }
 
 /**
@@ -557,6 +559,8 @@ export function pickHistory(
   for (let i = turns.length - 1; i >= 0; i--) {
     const t = turns[i];
     if (t.grounding !== grounding) continue;
+    // Everything before a summary is carried by the summary (summaryFor).
+    if (t.summary) break;
     // A thread saved before historyText existed still carries the two-part
     // answer whole; cut it at the marker the second part was joined with.
     const text =
@@ -3147,4 +3151,69 @@ export function isMissingFileError(err: unknown): boolean {
  */
 export function isAtBottom(scrollTop: number, clientHeight: number, scrollHeight: number, slack = 24): boolean {
   return scrollHeight - scrollTop - clientHeight <= slack;
+}
+
+// ---------------------------------------------------------------------------
+// Compacting a long conversation
+
+/** The latest summary filed under `grounding`, which stands for every turn before it. */
+export function summaryFor(turns: readonly HistoryTurn[], grounding: string): string | null {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.grounding === grounding && t.summary) return t.content;
+  }
+  return null;
+}
+
+/**
+ * The turns under `grounding` that the model no longer sees: neither sent as
+ * history (`sent` of them are) nor carried by a summary.
+ */
+export function unseenTurns(turns: readonly HistoryTurn[], grounding: string, sent: number): number {
+  let n = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.grounding !== grounding) continue;
+    if (t.summary) break;
+    n++;
+  }
+  return Math.max(0, n - sent);
+}
+
+export const COMPACT_SYSTEM =
+  'You condense a conversation so that it can be continued later from your summary alone. ' +
+  'Write at most 120 words, as short bullet points, in the language the conversation is in. ' +
+  'Keep names, numbers, decisions, conclusions, and anything the user asked that is still open. ' +
+  'Keep the most recent answer in the most detail, because the next question will follow on from it. ' +
+  'Do not add anything that was not said. Reply with the bullet points only.';
+
+/**
+ * What the compacting call reads: the summary so far, then the turns since
+ * it, newest kept first when they do not all fit `room` tokens.
+ */
+export function compactInput(
+  turns: readonly HistoryTurn[],
+  grounding: string,
+  room: number,
+  cost: (text: string) => number
+): { text: string; turns: number } | null {
+  const lines: string[] = [];
+  let spent = 0;
+  let previous: string | null = null;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.grounding !== grounding) continue;
+    if (t.summary) {
+      previous = t.content;
+      break;
+    }
+    const line = `${t.role === 'user' ? 'User' : 'Assistant'}: ${(t.historyText ?? t.content).trim()}`;
+    const c = cost(line);
+    if (spent + c > room) break;
+    spent += c;
+    lines.unshift(line);
+  }
+  if (!lines.length) return null;
+  const head = previous ? `Summary of the conversation before this:\n${previous}\n\n` : '';
+  return { text: `${head}Conversation:\n${lines.join('\n\n')}`, turns: lines.length };
 }

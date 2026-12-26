@@ -2092,3 +2092,37 @@
 .setting-item.gemma4-folder-map-row .gemma4-folder-map {
   margin-top: 8px;
 }
+
+/* ---------- Compact ---------- */
+
+/* Above the composer while earlier turns no longer reach the model. */
+.gemma4-chat-context-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.gemma4-chat .gemma4-chat-context-hint-btn {
+  height: auto;
+  padding: 2px 10px;
+  font-size: var(--font-ui-smaller);
+  border-radius: 999px;
+}
+
+.gemma4-chat-summary details {
+  border-left: 2px solid var(--gemma4-brand);
+  padding: 4px 0 4px 10px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.gemma4-chat-summary summary {
+  cursor: pointer;
+}
+
+.gemma4-chat-compacting {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}

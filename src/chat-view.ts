@@ -15,9 +15,13 @@ import {
   stripLeadingRefusal,
   subjectOf,
   followUpQuery,
+  COMPACT_SYSTEM,
+  compactInput,
   groundingKeyFor,
   isAtBottom,
   pickHistory,
+  summaryFor,
+  unseenTurns,
   VAULT_MATCH_MIN,
   vaultHistoryText,
   weightedTerms,
@@ -506,6 +510,9 @@ export class ChatView extends ItemView {
   /** The one mode switch under the box: names the mode, opens the menu of all three. */
   private scopeButton: HTMLButtonElement | null = null;
   private inputWrap!: HTMLElement;
+  /** Says when earlier turns no longer reach the model, with Compact beside it. */
+  private contextHintEl!: HTMLElement;
+  private skillsButton!: HTMLButtonElement;
   /**
    * Whether new messages pull the list down with them. True while the reader
    * is at the bottom; scrolling up turns it off, so an answer streaming in, or
@@ -1012,6 +1019,7 @@ export class ChatView extends ItemView {
     this.turns = [];
     this.messagesEl.empty();
     this.buildEmptyState();
+    this.updateContextHint();
     this.scrollToBottom({ force: true });
     // The saved copy goes too, or the next open would bring the thread back.
     void this.persistThread();
@@ -1124,6 +1132,10 @@ export class ChatView extends ItemView {
         this.lastQuestion = turn.content;
         continue;
       }
+      if (turn.summary) {
+        await this.appendSummaryMessage(turn.content);
+        continue;
+      }
       const { body, row } = this.appendAssistantMessage();
       const rendered = body.createDiv({ cls: 'gemma4-chat-markdown' });
       await MarkdownRenderer.render(this.app, turn.content, rendered, indexPath(), this);
@@ -1165,6 +1177,7 @@ export class ChatView extends ItemView {
       this.appendInfoMessage(t('chat.restored.moved', { lead, name }));
     }
     this.scrollToBottom({ force: true });
+    this.updateContextHint();
   }
 
   private autoGrowInput() {
@@ -1280,6 +1293,8 @@ export class ChatView extends ItemView {
     this.newestButton.hide();
     this.newestButton.addEventListener('click', () => this.scrollToBottom({ force: true }));
     this.suggestionRow = inputWrap.createDiv({ cls: 'gemma4-chat-suggestion-row' });
+    this.contextHintEl = inputWrap.createDiv({ cls: 'gemma4-chat-context-hint' });
+    this.contextHintEl.hide();
     const composer = inputWrap.createDiv({ cls: 'gemma4-composer' });
     this.contextRow = composer.createDiv({ cls: 'gemma4-chat-context-row' });
     this.contextRow.hide();
@@ -1344,6 +1359,7 @@ export class ChatView extends ItemView {
     });
     setIcon(skillsBtn, 'zap');
     setTooltip(skillsBtn, t('chat.skills'));
+    this.skillsButton = skillsBtn;
     const SKILLS: {
       label: string;
       icon: string;
@@ -1478,7 +1494,13 @@ export class ChatView extends ItemView {
             });
           });
         }
-        menu.showAtMouseEvent(evt);
+        // Opened from /skills there is no pointer to open it at.
+        if (evt.clientX === 0 && evt.clientY === 0) {
+          const at = skillsBtn.getBoundingClientRect();
+          menu.showAtPosition({ x: at.left, y: at.top });
+        } else {
+          menu.showAtMouseEvent(evt);
+        }
       })();
     });
 
@@ -1514,9 +1536,15 @@ export class ChatView extends ItemView {
     this.inputEl.addEventListener('keydown', (evt) => {
       if (evt.key === 'Enter' && !evt.shiftKey) {
         evt.preventDefault();
+        if (this.runSlashCommand(this.inputEl.value.trim())) return;
         void this.handleSend();
       }
     });
+    // A lone "/" lists what can be typed after it.
+    this.inputEl.addEventListener('input', () => {
+      if (this.inputEl.value === '/') this.showSlashMenu();
+    });
+    this.inputEl.addEventListener('focus', () => this.updateContextHint());
 
     this.registerEvent(
       this.app.workspace.on('active-leaf-change', () => {
@@ -2704,6 +2732,8 @@ export class ChatView extends ItemView {
     opts: {
       systemPrompt: string;
       history: { role: 'user' | 'assistant'; content: string }[];
+      /** What Compact condensed the earlier turns into, when it has. */
+      summary?: string | null;
       question: string;
       body: HTMLElement;
       typing: HTMLElement;
@@ -2720,7 +2750,13 @@ export class ChatView extends ItemView {
     const conversation = await engine.createConversation({
       preface: {
         messages: [
-          { role: 'system', content: opts.systemPrompt + standingInstructions(this.plugin.settings.chatInstructions) },
+          {
+            role: 'system',
+            content:
+              opts.systemPrompt +
+              standingInstructions(this.plugin.settings.chatInstructions) +
+              (opts.summary ? `\n\nEarlier in this conversation, summarized:\n${opts.summary}` : ''),
+          },
           ...opts.history.map((t) => ({ role: t.role, content: t.content })),
         ],
       },
@@ -2782,6 +2818,123 @@ export class ChatView extends ItemView {
     });
   }
 
+  /**
+   * Above the input while earlier turns no longer reach the model: how many,
+   * and Compact. Nothing said is lost either way; what changes is whether
+   * the next answer can still follow on from it, which is otherwise
+   * invisible from here.
+   */
+  private updateContextHint() {
+    if (!this.contextHintEl) return;
+    const grounding = this.groundingKey(false, false);
+    const unseen = unseenTurns(this.turns, grounding, this.historyFor(grounding).length);
+    this.contextHintEl.empty();
+    this.contextHintEl.toggle(unseen > 0);
+    if (!unseen) return;
+    this.contextHintEl.createSpan({ text: tn('chat.compact.hint', unseen) });
+    const btn = this.contextHintEl.createEl('button', { cls: 'gemma4-chat-context-hint-btn', text: t('chat.compact.button') });
+    btn.addEventListener('click', () => void this.compact());
+  }
+
+  /** `/compact`, `/new` and `/skills` typed into the box. True when it was one. */
+  private runSlashCommand(text: string): boolean {
+    const run: Record<string, () => void> = {
+      '/compact': () => void this.compact(),
+      '/new': () => void this.newChat(),
+      '/skills': () => this.skillsButton.click(),
+    };
+    const go = run[text.toLowerCase()];
+    if (!go) return false;
+    this.inputEl.value = '';
+    this.autoGrowInput();
+    go();
+    return true;
+  }
+
+  private showSlashMenu() {
+    const menu = new Menu();
+    const items: [string, string][] = [
+      ['/compact', t('chat.slash.compact')],
+      ['/new', t('chat.slash.new')],
+      ['/skills', t('chat.slash.skills')],
+    ];
+    for (const [cmd, label] of items) {
+      menu.addItem((item) => item.setTitle(`${cmd}  ${label}`).onClick(() => this.runSlashCommand(cmd)));
+    }
+    const at = this.inputEl.getBoundingClientRect();
+    menu.showAtPosition({ x: at.left, y: at.top });
+  }
+
+  /**
+   * Condense the turns under the current grounding into a summary the model
+   * reads in their place. The turns stay on screen and in the saved thread;
+   * the summary is recorded after them, so what the next answer stands on is
+   * visible in the conversation itself.
+   */
+  private async compact() {
+    if (this.busy) return;
+    if (this.plugin.isBusy()) {
+      notify('warn', t('chat.busyWait', { what: this.plugin.runningLabel() ?? t('chat.busySomething') }));
+      return;
+    }
+    const grounding = this.groundingKey(false, false);
+    const input = compactInput(this.turns, grounding, Math.floor(this.plugin.budget('chat') * 0.6), estimateTokens);
+    if (!input) {
+      notify('noop', t('chat.compact.nothing'));
+      return;
+    }
+    this.busy = true;
+    this.stopRequested = false;
+    this.plugin.setChatBusy(true);
+    this.sendButton.disabled = true;
+    this.stopButton.show();
+    const { body, row } = this.appendAssistantMessage();
+    body.createDiv({ cls: 'gemma4-chat-compacting', text: t('chat.compact.working') });
+    const typing = this.showTypingIndicator(body);
+    let conversation: Conversation | undefined;
+    try {
+      const engine = await this.plugin.ensureEngine(() => undefined);
+      const { SamplerType } = await import('@litert-lm/core');
+      conversation = await engine.createConversation({
+        preface: { messages: [{ role: 'system', content: COMPACT_SYSTEM }] },
+        sessionConfig: { samplerParams: { type: SamplerType.GREEDY }, maxOutputTokens: 320 },
+      });
+      this.activeConversation = conversation;
+      const message = await conversation.sendMessage(input.text);
+      const summary = textOf(message.content).trim();
+      row.remove();
+      if (!summary || this.stopRequested) return;
+      this.turns.push({ role: 'assistant', content: summary, grounding, summary: true });
+      void this.persistThread();
+      await this.appendSummaryMessage(summary);
+    } catch (err) {
+      console.error('[gemma-litert-wiki] compact failed', err);
+      typing.remove();
+      if (this.stopRequested) row.remove();
+      else body.createDiv({ cls: 'gemma4-chat-error', text: failureText(t('op.compact'), err).text });
+    } finally {
+      await conversation?.delete().catch(() => {});
+      this.releaseBusy();
+      this.updateContextHint();
+    }
+  }
+
+  /** A summary Compact wrote: folded, labelled as what the model now reads. */
+  private async appendSummaryMessage(summary: string) {
+    this.emptyStateEl.hide();
+    const row = this.messagesEl.createDiv({ cls: 'gemma4-chat-row gemma4-chat-summary' });
+    const details = row.createEl('details');
+    details.createEl('summary', { text: t('chat.compact.label') });
+    const text = details.createDiv({ cls: 'gemma4-chat-markdown' });
+    await MarkdownRenderer.render(this.app, summary, text, indexPath(), this);
+    this.scrollToBottom();
+  }
+
+  /** The ceiling history is held to: a share of the chat budget. */
+  private historyCeiling(): number {
+    return Math.max(600, Math.floor(this.plugin.budget('chat') * 0.15));
+  }
+
   private historyFor(grounding: string): { role: 'user' | 'assistant'; content: string }[] {
     // A share of the chat budget, not an addition to it. Adding on top
     // overflowed the smallest window: at a 4,096-token context the material
@@ -2789,8 +2942,11 @@ export class ChatView extends ItemView {
     // output does not fit — the kind of overrun that fails deep inside
     // generation with nothing the user can act on. What history takes here,
     // buildContext gives up in material.
-    const ceiling = Math.max(600, Math.floor(this.plugin.budget('chat') * 0.15));
-    return pickHistory(this.turns, grounding, ceiling, estimateTokens);
+    // A compacted summary is read in place of the turns before it, out of
+    // the same share.
+    const summary = summaryFor(this.turns, grounding);
+    const ceiling = this.historyCeiling() - (summary ? estimateTokens(summary) : 0);
+    return pickHistory(this.turns, grounding, Math.max(0, ceiling), estimateTokens);
   }
 
   private async runGeneration(question: string, ungrounded = false, wholeWiki = false, promptLabel?: string) {
@@ -2800,7 +2956,9 @@ export class ChatView extends ItemView {
     // answer, while a note truncated a few hundred tokens earlier is a
     // shorter one.
     const history = this.historyFor(this.groundingKey(ungrounded, wholeWiki));
-    const historyTokens = history.reduce((n, t) => n + estimateTokens(t.content), 0);
+    const summary = summaryFor(this.turns, this.groundingKey(ungrounded, wholeWiki));
+    const historyTokens =
+      history.reduce((n, t) => n + estimateTokens(t.content), 0) + (summary ? estimateTokens(summary) : 0);
     // History reaches the model; this is what reaches the search. The last
     // thing asked that is not this same question — "Ask anyway" and
     // Regenerate re-ask the same words — whatever thread it was filed under:
@@ -2933,6 +3091,7 @@ export class ChatView extends ItemView {
       const first = await this.streamAnswer(engine, {
         systemPrompt: context.systemPrompt,
         history,
+        summary: summaryFor(this.turns, context.grounding),
         question,
         body,
         typing,
@@ -3011,6 +3170,7 @@ export class ChatView extends ItemView {
         historyText: context.vault ? vaultHistoryText(context.vault.kind, groundedPart) : undefined,
       });
       void this.persistThread();
+      this.updateContextHint();
       // Ungrounded answers can't be saved to the wiki — filing model guesses
       // as sourced pages is exactly the pollution the grounding model avoids.
       this.addAssistantActions(row, () => answer, question, context.sources, !context.ungrounded, promptLabel);

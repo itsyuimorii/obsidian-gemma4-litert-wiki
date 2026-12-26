@@ -4,6 +4,20 @@ All notable changes to this plugin are recorded here. Versions follow
 [semantic versioning](https://semver.org/); the store reads them from
 `manifest.json` and `versions.json`.
 
+## Unreleased
+
+- **A long conversation can be compacted.** The model reads only the most
+  recent turns, about 15% of its window, and older ones dropped out
+  without a word: a follow-up to something said ten minutes earlier got
+  an answer as if it had never been said. Now, when earlier turns no
+  longer reach the model, a line above the box says how many, with
+  **Compact** beside it. Compact has Gemma condense the conversation so
+  far into a short summary, recorded in the thread (folded, and labelled
+  as what the model reads) and sent with every later question in place
+  of the turns it stands for. Nothing is removed from the screen or the
+  saved thread. Typing `/` in the box lists `/compact`, `/new` and
+  `/skills`.
+
 ## 1.0.29 — 2026-12-10
 
 The chat stops pulling you to the bottom while you read an older answer.
