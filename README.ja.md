@@ -7,7 +7,7 @@
 
 <h1 align="center">Gemma 4 E4B LLM Wiki</h1>
 
-<p align="center"><b>集めたノートを、生きた Karpathy LLM ウィキに。</b><br>vault と対話し、考えをつなぎ、抜けを見つけ、クイズとフラッシュカードを作る —<br><b>Gemma 4 E4B</b> は Obsidian の中でローカルに動きます。API キーも Ollama もサーバーも不要。</p>
+<p align="center"><b>すでにあるノートのための AI を、Obsidian の中で。</b><br>API キーも Ollama もサーバーも不要。プラグインを入れれば、<b>Gemma 4 E4B</b> があなたの GPU で動きます。<br>vault と対話し、Karpathy LLM ウィキに組み上げ、抜けを見つけ、残したものをクイズで復習する。</p>
 
 <p align="center"><a href="README.md">English</a> · <b>日本語</b></p>
 

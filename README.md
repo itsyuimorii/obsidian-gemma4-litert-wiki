@@ -7,7 +7,7 @@
 
 <h1 align="center">Gemma 4 E4B LLM Wiki</h1>
 
-<p align="center"><b>Turn your notes into a living Karpathy LLM wiki.</b><br>Chat with your vault, connect ideas, find gaps, and generate quizzes &amp; flashcards —<br>with <b>Gemma 4 E4B</b> running locally inside Obsidian. No API key, Ollama, or server.</p>
+<p align="center"><b>AI for the notes you already have, running inside Obsidian.</b><br>No API key, no Ollama, no server: install the plugin, and <b>Gemma 4 E4B</b> runs on your own GPU.<br>Chat with your vault, turn it into a Karpathy LLM wiki, find gaps, and quiz yourself on what you kept.</p>
 
 <p align="center"><b>English</b> · <a href="README.ja.md">日本語</a></p>
 
