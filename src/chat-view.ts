@@ -1515,7 +1515,8 @@ export class ChatView extends ItemView {
     // model answers alone and the chip above says so.
     this.searchBoxRow = modeRow.createEl('label', { cls: 'gemma4-chat-search-toggle' });
     this.searchBox = this.searchBoxRow.createEl('input', { attr: { type: 'checkbox' } });
-    this.searchBox.checked = true;
+    this.searchBox.checked = false;
+    this.searchBoxRow.addClass('is-off');
     // Two words, not five: "Search my notes first" was the single widest
     // thing in the row and what pushed Send out of a sidebar narrower than
     // 480px. The full sentence is the tooltip, and the chip under the title
@@ -1791,13 +1792,14 @@ export class ChatView extends ItemView {
 
   /**
    * Whether a Vault question searches the notes before the model answers.
-   * Ticked by default, and ticked again every time Vault is (re)selected:
-   * it is a modifier for a stretch of questions, not a setting, and a box
-   * left unticked would turn "what did I write about React" into an answer
-   * the model made up, with no Sources row to give it away. While unticked
-   * the chip under the title and the placeholder both say so.
+   * Unticked by default, and unticked again every time Vault is (re)selected:
+   * Vault opens as a plain chat with Gemma, and ticking the box is how a
+   * stretch of questions is sent through the notes first. While unticked
+   * the chip under the title, the placeholder and the box's own colour all
+   * say the notes are not searched, because "what did I write about React"
+   * asked this way gets an answer the model made up, with no Sources row.
    */
-  private searchNotes = true;
+  private searchNotes = false;
   private searchBox?: HTMLInputElement;
   private searchBoxRow?: HTMLElement;
 
@@ -1815,10 +1817,10 @@ export class ChatView extends ItemView {
 
   private setMode(mode: ChatMode) {
     this.mode = mode;
-    this.searchNotes = true;
+    this.searchNotes = false;
     if (this.searchBoxRow) this.searchBoxRow.hidden = mode !== 'vault';
-    this.searchBoxRow?.removeClass('is-off');
-    if (this.searchBox) this.searchBox.checked = true;
+    this.searchBoxRow?.addClass('is-off');
+    if (this.searchBox) this.searchBox.checked = false;
     this.renderScopeButton();
     // The hint stays: a switch from the empty panel's rows, a route card or
     // the history list is not the button it points at. It names the new mode.
