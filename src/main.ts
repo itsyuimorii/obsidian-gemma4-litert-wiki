@@ -1,5 +1,4 @@
 import { addIcon, apiVersion, App, debounce, FileSystemAdapter, FuzzySuggestModal, getLanguage, MarkdownView, Notice, Platform, Plugin, setIcon, TFile, TFolder, WorkspaceLeaf } from 'obsidian';
-import { addNoteHashes, followRenames, hashesByNote, relinkMovedNotes } from './card-source';
 import { resolveLanguage, said, say, sayN, setLanguage, t, tEn, tn, type Said } from './i18n';
 import { confineFilesystemTo, fs, http, path, type Bytes, type HttpServer } from './node-api';
 import type { Engine } from '@litert-lm/core';
@@ -56,6 +55,7 @@ import { conceptClusters, isMissingFileError, type DuplicatePair,
   sameNote,
   type Move,
 } from './pure';
+import { addNoteHashes, followRenames, hashesByNote, relinkMovedNotes } from './card-source';
 import {
   collectWikiPages,
   ContradictionReportModal,
