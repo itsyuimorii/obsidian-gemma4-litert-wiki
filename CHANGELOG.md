@@ -4,7 +4,10 @@ All notable changes to this plugin are recorded here. Versions follow
 [semantic versioning](https://semver.org/); the store reads them from
 `manifest.json` and `versions.json`.
 
-## Unreleased
+## 1.0.30 — 2026-12-29
+
+The panel opens as a plain chat with Gemma, and what Improve and Suggest
+wrote can be put back.
 
 - **The panel opens on Vault, as a plain chat with Gemma.** A new install
   now starts in Vault mode with **Notes first** unticked, so the first
@@ -16,7 +19,6 @@ All notable changes to this plugin are recorded here. Versions follow
   too: a saved default of This note becomes Vault, once, on update (it was
   almost always the old default, not a choice). A saved Wiki is kept, and
   This note can be picked again in settings and stays picked.
-
 - **What Improve and Suggest tags & links wrote can be put back.** They are
   the two commands that write into a note you wrote, and both show a
   preview first, but a preview is read before the write and regretted
@@ -37,7 +39,6 @@ All notable changes to this plugin are recorded here. Versions follow
   marked the card as out of date though the text was the same. Cards made
   before this update keep the old check until a scan finds their note
   unchanged. Editing only a note's properties no longer marks its card.
-
 - **A long conversation can be compacted.** The model reads only the most
   recent turns, about 15% of its window, and older ones dropped out
   without a word: a follow-up to something said ten minutes earlier got
