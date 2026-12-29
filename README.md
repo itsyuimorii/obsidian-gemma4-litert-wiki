@@ -7,7 +7,7 @@
 
 <h1 align="center">Gemma 4 E4B LLM Wiki</h1>
 
-<p align="center"><b>Turn your notes into a living Karpathy LLM wiki.</b><br>Chat with your vault, connect ideas, find gaps, and generate quizzes &amp; flashcards —<br>with <b>Gemma 4 E4B</b> running locally inside Obsidian. No API key, Ollama, or server.</p>
+<p align="center"><b>AI for the notes you already have, running inside Obsidian.</b><br>No API key, no Ollama, no server: install the plugin, and <b>Gemma 4 E4B</b> runs on your own GPU.<br>Chat with your vault, turn it into a Karpathy LLM wiki, find gaps, and quiz yourself on what you kept.</p>
 
 <p align="center"><b>English</b> · <a href="README.ja.md">日本語</a></p>
 
@@ -156,6 +156,8 @@ Click the book-and-spark ribbon icon to open the side panel. Three modes, switch
 
 In every mode: answers stream in from a model running inside Obsidian's own process, every answer ends with a deterministic **Sources** row (clickable — listed by the plugin, not left to the model to cite), per-message **copy / regenerate / save-as-note** actions, and a **save-conversation** button in the panel header that keeps the whole thread — the questions included, which are the half you cannot reconstruct from the answers. Beside it, **＋** starts a new chat and moves the current one into **🕘 history**: the last 30 threads, searchable, each reopened where it left off or deleted on its own. History lives in the plugin's own folder, not in your vault — nothing is written among your notes unless you save it there. Both modes refuse honestly when the material doesn't answer a question about your notes, and both will explain a term your material uses instead of repeating it back at you — keeping what the material says separate from what the term means. **A question asked in the wrong mode is routed, not lost**: ask about your vault in This note, or something general in Wiki, and the refusal carries buttons for the modes that can answer — one click re-asks there, without retyping. Vault mode carries no such card, because it already looked. The empty panel says what the current mode reads — naming the note or the folder — and lists all three modes, one click to switch; the chips above the box offer questions of the right shape for each. A **Standing instructions** setting adds a line to every answer in every mode — a language, a length, a tone — without loosening what an answer may draw on. A **+** button attaches additional notes as removable context pills; a **⚡ skills** menu runs canned single-task prompts (*Quiz*, *Flashcards*, *Find gaps*) against the open note.
 
+**Long conversations.** A small model reads only the most recent turns. When earlier ones no longer reach it, a line above the box says how many, with **Compact** beside it: Gemma condenses the conversation so far into a short summary, shown folded in the thread, and reads that from then on in place of the turns it stands for. Typing `/` in the box lists `/compact`, `/new` and `/skills`.
+
 ## 🔁 What to run when
 
 Fourteen commands, four habits. Everything else is occasional.
@@ -183,7 +185,7 @@ All of these are on the command palette (<kbd>Cmd/Ctrl</kbd> + <kbd>P</kbd>) und
 
 | Command | What it does |
 |---|---|
-| **Chat with active note (local Gemma)** | Opens the chat panel — This-note / Wiki modes, `+` attachments, ⚡ skills, save-as-note. See [above](#-chat-with-your-notes--entirely-offline). |
+| **Chat with active note (local Gemma)** | Opens the chat panel — This-note / Wiki modes, questions about the selected text, `+` or `@` attachments, ⚡ skills, save-as-note. See [above](#-chat-with-your-notes--entirely-offline). |
 
 **File notes into the wiki**
 
