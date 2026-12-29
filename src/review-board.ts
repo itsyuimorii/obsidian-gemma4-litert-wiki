@@ -1,7 +1,9 @@
 import { App, Modal, TFile } from 'obsidian';
 import { t, tn } from './i18n';
 import { cardGrounding } from './pure';
-import { contentHash, isWikiPage } from './wiki-store';
+import { cardHashes } from './card-source';
+import { sameNote } from './pure';
+import { isWikiPage } from './wiki-store';
 
 // Review board: turns "you should periodically review the wiki" from a
 // vague chore into a concrete list. Model-free signals from page frontmatter
@@ -53,12 +55,12 @@ export async function buildReviewBoard(app: App, staleDays: number): Promise<Rev
     // more actionable signal than raw age ("re-ingest this one").
     let drifted = false;
     const srcPath = typeof fm?.source === 'string' ? fm.source : '';
-    const srcHash = typeof fm?.source_hash === 'string' ? fm.source_hash : '';
-    if (srcPath && srcHash) {
+    const hashes = cardHashes(fm);
+    if (srcPath && (hashes.source || hashes.note)) {
       const srcFile = app.vault.getAbstractFileByPath(srcPath);
       if (srcFile instanceof TFile) {
         const cur = await app.vault.read(srcFile);
-        if (contentHash(cur) !== srcHash) {
+        if (sameNote(cur, hashes) === false) {
           drifted = true;
           reasons.push(t('board.sourceChanged'));
         } else {

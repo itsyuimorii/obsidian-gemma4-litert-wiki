@@ -1,7 +1,9 @@
 import { App, Modal, TFile } from 'obsidian';
 import { keepOpenOnOutsideClick } from './modal-guard';
 import { t, tn } from './i18n';
-import { contentHash, getIngestedSourceHashes, getIngestedSourcePaths, precheckNote, wikiDir } from './wiki-store';
+import { hashesByNote } from './card-source';
+import { sameNote } from './pure';
+import { getIngestedSourcePaths, precheckNote, wikiDir } from './wiki-store';
 
 // Semi-automatic ingest: the plugin does the tedious parts — finding new or
 // changed notes, and drafting a summary card for each — but never writes
@@ -66,7 +68,7 @@ export interface ScanResult {
 // to occasionally miss a hash-less edit than to spam already-ingested notes.
 export async function findIngestCandidates(app: App, opts: ScanOptions): Promise<ScanResult> {
   const ingested = getIngestedSourcePaths(app);
-  const hashes = getIngestedSourceHashes(app);
+  const hashes = hashesByNote(app);
   const wikiPrefix = `${wikiDir()}/`;
   const cutoff = Date.now() - opts.quietHours * 3_600_000;
   const norm = (p: string) => (p.endsWith('/') ? p : `${p}/`);
@@ -90,12 +92,11 @@ export async function findIngestCandidates(app: App, opts: ScanOptions): Promise
       continue;
     }
     const content = await app.vault.read(f);
-    if (precheckNote(content, undefined) !== null) continue; // empty / frontmatter-only
+    if (precheckNote(content) !== null) continue; // empty / frontmatter-only
 
     if (ingested.has(f.path)) {
       // Already has a wiki page. Re-offer only if a stored hash proves it changed.
-      const h = hashes.get(f.path);
-      if (h && contentHash(content) !== h) eligible.push({ file: f, reason: 'changed' });
+      if (sameNote(content, hashes.get(f.path) ?? {}) === false) eligible.push({ file: f, reason: 'changed' });
       else unchanged.push(f);
       continue;
     }

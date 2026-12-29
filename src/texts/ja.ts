@@ -475,6 +475,7 @@ export const ja: Language = {
     'op.preparingAnswer': '回答の準備',
     'op.relink': 'リンクの張り直し',
     'op.rename': '名前の変更',
+    'op.follow': '移動したノートのカード更新',
     'op.renameFolder': 'Wiki フォルダーの名前変更',
     'op.retag': 'タグの付け直し',
     'op.scan': 'スキャン',

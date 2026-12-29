@@ -1565,6 +1565,80 @@ export function contentHash(text: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+/** The block Suggest tags & links appends: a last section holding nothing but wiki links. */
+const RELATED_TAIL = /\n## Related[ \t]*\n+(?:- \[\[[^\]\n]+\]\][ \t]*(?:\n|$))+\s*$/;
+
+/**
+ * A hash of what the note says, so that filing it differently is not a change:
+ * properties and the Related block are left out, and a link to another note
+ * counts as the text it shows, not the path it takes to get there.
+ */
+export function noteHash(content: string): string {
+  const base = (target: string) => target.split('/').pop() ?? target;
+  const said = content
+    .replace(/\r\n/g, '\n')
+    .replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '')
+    .replace(RELATED_TAIL, '\n')
+    .replace(/(!?)\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, (_m, embed: string, target: string, alias?: string) =>
+      // An embed's alias is a size, so the file is what it shows.
+      embed ? `![[${base(target)}]]` : alias || base(target)
+    )
+    // Not web addresses: where one of those points is part of what was written.
+    .replace(/(!?)\[([^\]\n]*)\]\((?![a-z][a-z0-9+.-]*:)([^)\n]+)\)/gi, (_m, embed: string, text: string, target: string) =>
+      embed ? `![[${base(target)}]]` : text
+    )
+    .trim();
+  return contentHash(said);
+}
+
+/** What a card recorded about its note. A card from before `note_hash` has only `source`. */
+export interface CardHashes {
+  /** Hash of the whole file. */
+  source?: string;
+  /** noteHash of it. */
+  note?: string;
+}
+
+/** Whether a note still says what it said when its card was made. Null when the card recorded no hash. */
+export function sameNote(content: string, card: CardHashes): boolean | null {
+  if (card.source && contentHash(content) === card.source) return true;
+  if (card.note) return noteHash(content) === card.note;
+  return card.source ? false : null;
+}
+
+export interface Move {
+  from: string;
+  to: string;
+}
+
+/** Where a path is after these renames, in the order they happened. A folder's move carries what is in it. */
+export function followMoves(path: string, moves: readonly Move[]): string {
+  let at = path;
+  for (const { from, to } of moves) {
+    if (at === from) at = to;
+    else if (at.startsWith(`${from}/`)) at = to + at.slice(from.length);
+  }
+  return at;
+}
+
+/**
+ * Pair notes that have no card with cards whose note is gone, by content. Only
+ * when it is one to one: two notes that read the same could each be the one
+ * that moved, and guessing would join a card to the wrong note.
+ */
+export function pairMovedNotes(
+  notes: readonly { path: string; content: string }[],
+  orphans: readonly { card: string; hashes: CardHashes }[]
+): { note: string; card: string }[] {
+  const hits: { note: string; card: string }[] = [];
+  for (const n of notes) {
+    for (const o of orphans) if (sameNote(n.content, o.hashes)) hits.push({ note: n.path, card: o.card });
+  }
+  return hits.filter(
+    (h) => hits.filter((x) => x.note === h.note).length === 1 && hits.filter((x) => x.card === h.card).length === 1
+  );
+}
+
 
 // ---------------------------------------------------------------------------
 // Vault shape, for the "Folder structure" skill

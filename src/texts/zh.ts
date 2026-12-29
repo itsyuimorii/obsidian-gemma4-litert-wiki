@@ -460,6 +460,7 @@ export const zh: Language = {
     'op.preparingAnswer': '准备回答',
     'op.relink': '重建链接',
     'op.rename': '重命名',
+    'op.follow': '更新已移动笔记的卡片',
     'op.renameFolder': '重命名 wiki 文件夹',
     'op.retag': '重新打标签',
     'op.scan': '扫描',

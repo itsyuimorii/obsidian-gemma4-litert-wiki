@@ -58,6 +58,7 @@ export interface FakeVault {
   app: unknown;
   set(path: string, content: string): void;
   remove(path: string): void;
+  read(path: string): string | undefined;
 }
 
 export function fakeVault(initial: Record<string, string> = {}): FakeVault {
@@ -81,7 +82,26 @@ export function fakeVault(initial: Record<string, string> = {}): FakeVault {
   for (const [path, content] of Object.entries(initial)) set(path, content);
 
   const read = (file: { path: string }) => Promise.resolve(contents.get(file.path) ?? '');
+  const listeners = new Set<(file: { path: string }) => void>();
   const app = {
+    fileManager: {
+      // Scalars only, which is all the plugin writes this way to a card.
+      processFrontMatter: (file: { path: string }, change: (fm: Frontmatter) => void) => {
+        const content = contents.get(file.path) ?? '';
+        const before = parseFrontmatter(content) ?? {};
+        const after = structuredClone(before);
+        change(after);
+        let text = content;
+        for (const [key, value] of Object.entries(after)) {
+          if (Array.isArray(value) || value === before[key]) continue;
+          const line = `${key}: "${String(value)}"`;
+          text = key in before ? text.replace(new RegExp(`^${key}:.*$`, 'm'), line) : text.replace(/^---\n/, `---\n${line}\n`);
+        }
+        contents.set(file.path, text);
+        for (const heard of listeners) heard(file);
+        return Promise.resolve();
+      },
+    },
     vault: {
       getMarkdownFiles: () => [...files.values()].filter((f) => f.path.endsWith('.md')),
       getAbstractFileByPath: (path: string) => files.get(path) ?? null,
@@ -93,8 +113,10 @@ export function fakeVault(initial: Record<string, string> = {}): FakeVault {
         const content = contents.get(file.path);
         return content === undefined ? null : { frontmatter: parseFrontmatter(content) };
       },
+      on: (_event: string, heard: (file: { path: string }) => void) => (listeners.add(heard), heard),
+      offref: (heard: (file: { path: string }) => void) => listeners.delete(heard),
       resolvedLinks: {} as Record<string, Record<string, number>>,
     },
   };
-  return { app, set, remove };
+  return { app, set, remove, read: (path) => contents.get(path) };
 }
