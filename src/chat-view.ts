@@ -54,6 +54,8 @@ import {
 import {
   SELECTION_RULE,
   isImeEnter,
+  matchNotes,
+  mentionAt,
   selectionBlock,
   selectionForRecord,
   selectionQuote,
@@ -525,6 +527,7 @@ export class ChatView extends ItemView {
   /** The one mode switch under the box: names the mode, opens the menu of all three. */
   private scopeButton: HTMLButtonElement | null = null;
   private inputWrap!: HTMLElement;
+  private composerEl!: HTMLElement;
   /** Says when earlier turns no longer reach the model, with Compact beside it. */
   private contextHintEl!: HTMLElement;
   private skillsButton!: HTMLButtonElement;
@@ -593,6 +596,112 @@ export class ChatView extends ItemView {
         this.renderContextPills();
       });
     }
+  }
+
+  private mentionEl: HTMLElement | null = null;
+  private mentionNotes: TFile[] = [];
+  private mentionIndex = 0;
+  /** Where the `@` closed with Escape is; that one stays closed while it is typed on. */
+  private mentionDismissed: number | null = null;
+
+  /** Open, refill or close the list for the `@…` at the caret. */
+  private updateMention() {
+    const at = mentionAt(this.inputEl.value, this.inputEl.selectionStart);
+    if (at?.start !== this.mentionDismissed) this.mentionDismissed = null;
+    if (!at || this.mentionDismissed !== null) {
+      this.closeMention();
+      return;
+    }
+    // The same notes "+" offers: not the ones attached, nor the open one.
+    const taken = new Set(this.attachedFiles.map((f) => f.path));
+    const active = this.app.workspace.getActiveFile();
+    if (active) taken.add(active.path);
+    const notes = matchNotes(
+      at.query,
+      this.app.vault.getMarkdownFiles().filter((f) => !taken.has(f.path)),
+      this.app.workspace.getLastOpenFiles()
+    );
+    if (!notes.length) {
+      this.closeMention();
+      return;
+    }
+    const same = notes.length === this.mentionNotes.length && notes.every((f, i) => f === this.mentionNotes[i]);
+    if (this.mentionEl && same) return;
+    this.mentionNotes = notes;
+    this.mentionIndex = 0;
+    this.drawMention();
+  }
+
+  private drawMention() {
+    if (!this.mentionEl) {
+      this.mentionEl = this.composerEl.createDiv({
+        cls: 'gemma4-mention-menu',
+        attr: { role: 'listbox', id: 'gemma4-mention-menu' },
+      });
+      this.inputEl.setAttribute('aria-controls', 'gemma4-mention-menu');
+    }
+    this.mentionEl.empty();
+    this.mentionNotes.forEach((f, i) => {
+      const on = i === this.mentionIndex;
+      const item = this.mentionEl!.createDiv({
+        cls: on ? 'gemma4-mention-item is-active' : 'gemma4-mention-item',
+        attr: { role: 'option', id: `gemma4-mention-${i}`, 'aria-selected': on ? 'true' : 'false' },
+      });
+      setIcon(item.createSpan({ cls: 'gemma4-mention-icon' }), 'file-text');
+      item.createSpan({ cls: 'gemma4-mention-name', text: f.basename });
+      item.createSpan({ cls: 'gemma4-mention-folder', text: parentOf(f.path) });
+      // On press, and without letting go of the box: a click would blur it
+      // first, and losing the focus closes the list.
+      item.addEventListener('mousedown', (evt) => {
+        evt.preventDefault();
+        this.pickMention(i);
+      });
+    });
+    this.inputEl.setAttribute('aria-activedescendant', `gemma4-mention-${this.mentionIndex}`);
+  }
+
+  private closeMention() {
+    this.mentionEl?.remove();
+    this.mentionEl = null;
+    this.mentionNotes = [];
+    this.inputEl.removeAttribute('aria-controls');
+    this.inputEl.removeAttribute('aria-activedescendant');
+  }
+
+  /** Attach the note and take the typed `@…` back out of the question. */
+  private pickMention(index: number) {
+    const file = this.mentionNotes[index];
+    const caret = this.inputEl.selectionStart;
+    const at = mentionAt(this.inputEl.value, caret);
+    this.closeMention();
+    if (!file || !at) return;
+    const { value } = this.inputEl;
+    this.inputEl.value = value.slice(0, at.start) + value.slice(caret);
+    this.inputEl.setSelectionRange(at.start, at.start);
+    this.autoGrowInput();
+    this.attachedFiles.push(file);
+    this.renderContextPills();
+    this.updateContextHint();
+  }
+
+  /** The keys the open list takes for itself. True when it took this one. */
+  private mentionKey(evt: KeyboardEvent): boolean {
+    if (!this.mentionEl || isImeEnter(evt)) return false;
+    const n = this.mentionNotes.length;
+    if (evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
+      this.mentionIndex = (this.mentionIndex + (evt.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      this.drawMention();
+    } else if ((evt.key === 'Enter' && !evt.shiftKey) || (evt.key === 'Tab' && !evt.shiftKey)) {
+      this.pickMention(this.mentionIndex);
+    } else if (evt.key === 'Escape') {
+      this.mentionDismissed = mentionAt(this.inputEl.value, this.inputEl.selectionStart)?.start ?? null;
+      this.closeMention();
+    } else {
+      return false;
+    }
+    evt.preventDefault();
+    evt.stopPropagation();
+    return true;
   }
 
   private setSelection(next: ChatSelection | null) {
@@ -1378,6 +1487,7 @@ export class ChatView extends ItemView {
     this.contextHintEl = inputWrap.createDiv({ cls: 'gemma4-chat-context-hint' });
     this.contextHintEl.hide();
     const composer = inputWrap.createDiv({ cls: 'gemma4-composer' });
+    this.composerEl = composer;
     this.contextRow = composer.createDiv({ cls: 'gemma4-chat-context-row' });
     this.contextRow.hide();
     this.inputEl = composer.createEl('textarea', {
@@ -1616,6 +1726,7 @@ export class ChatView extends ItemView {
       this.activeConversation?.cancel();
     });
     this.inputEl.addEventListener('keydown', (evt) => {
+      if (this.mentionKey(evt)) return;
       if (evt.key === 'Enter' && !evt.shiftKey && !isImeEnter(evt)) {
         evt.preventDefault();
         if (this.runSlashCommand(this.inputEl.value.trim())) return;
@@ -1625,7 +1736,14 @@ export class ChatView extends ItemView {
     // A lone "/" lists what can be typed after it.
     this.inputEl.addEventListener('input', () => {
       if (this.inputEl.value === '/') this.showSlashMenu();
+      this.updateMention();
     });
+    // The caret can leave the "@…" without the text changing.
+    this.inputEl.addEventListener('click', () => this.updateMention());
+    this.inputEl.addEventListener('keyup', (evt) => {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(evt.key)) this.updateMention();
+    });
+    this.inputEl.addEventListener('blur', () => this.closeMention());
     this.inputEl.addEventListener('focus', () => this.updateContextHint());
 
     this.registerEvent(

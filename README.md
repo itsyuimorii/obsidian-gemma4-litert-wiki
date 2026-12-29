@@ -185,7 +185,7 @@ All of these are on the command palette (<kbd>Cmd/Ctrl</kbd> + <kbd>P</kbd>) und
 
 | Command | What it does |
 |---|---|
-| **Chat with active note (local Gemma)** | Opens the chat panel — This-note / Wiki modes, questions about the selected text, `+` attachments, ⚡ skills, save-as-note. See [above](#-chat-with-your-notes--entirely-offline). |
+| **Chat with active note (local Gemma)** | Opens the chat panel — This-note / Wiki modes, questions about the selected text, `+` or `@` attachments, ⚡ skills, save-as-note. See [above](#-chat-with-your-notes--entirely-offline). |
 
 **File notes into the wiki**
 
