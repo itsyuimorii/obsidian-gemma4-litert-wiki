@@ -51,6 +51,7 @@ import {
   serializeHistory,
   type ArchivedThread,
 } from './chat-archive';
+import { noteOnly } from './active-note';
 import {
   SELECTION_RULE,
   isImeEnter,
@@ -817,7 +818,7 @@ export class ChatView extends ItemView {
     const all = scopes();
     const scope = all[this.mode];
     const wikiEmpty = this.mode === 'wiki' && this.wikiEmpty;
-    const file = this.app.workspace.getActiveFile();
+    const file = noteOnly(this.app.workspace.getActiveFile());
     el.createDiv({
       cls: 'gemma4-chat-empty-title',
       text: wikiEmpty ? t('chat.empty.wikiEmptyTitle', { wiki: wikiDir() }) : scope.title,
@@ -1887,7 +1888,7 @@ export class ChatView extends ItemView {
       this.noteChipEl.removeClass('gemma4-chat-note-chip-none');
       return;
     }
-    const file = this.app.workspace.getActiveFile();
+    const file = noteOnly(this.app.workspace.getActiveFile());
     setIcon(icon, 'file-text');
     this.noteChipEl.createSpan({
       text: file ? file.basename : t('chat.context.noNote'),
@@ -2325,7 +2326,7 @@ export class ChatView extends ItemView {
     const card = parent.createDiv({ cls: 'gemma4-chat-hatch gemma4-chat-route' });
     card.createDiv({ cls: 'gemma4-chat-route-text', text });
     const bar = card.createDiv({ cls: 'gemma4-chat-route-actions' });
-    const hasNote = !!this.app.workspace.getActiveFile();
+    const hasNote = !!noteOnly(this.app.workspace.getActiveFile());
     const buttons: HTMLButtonElement[] = [];
     for (const target of targets) {
       if (target === 'note' && !hasNote) continue;
@@ -2834,7 +2835,7 @@ export class ChatView extends ItemView {
       };
     }
 
-    const file = this.app.workspace.getActiveFile();
+    const file = noteOnly(this.app.workspace.getActiveFile());
     const attachments = await this.readAttachments();
     if (!file && !attachments.blocks && !selection) {
       this.appendInfoMessage(t('chat.info.noNote'));
@@ -3052,7 +3053,7 @@ export class ChatView extends ItemView {
       // Counted the way readAttachments reads them: a pill whose note is gone
       // contributes nothing, and the turn is then filed as the model alone.
       attached: this.attachedFiles.filter((f) => this.app.vault.getAbstractFileByPath(f.path) === f).length,
-      notePath: this.app.workspace.getActiveFile()?.path ?? '',
+      notePath: noteOnly(this.app.workspace.getActiveFile())?.path ?? '',
     });
   }
 

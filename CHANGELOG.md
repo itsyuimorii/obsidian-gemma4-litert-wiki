@@ -42,6 +42,11 @@ All notable changes to this plugin are recorded here. Versions follow
   the half-written question.
 - **An edited question stays on screen.** Editing a question and asking
   again removed the old wording and did not draw the new one.
+- **Commands for notes refuse any other file.** With a PDF, an image or a
+  canvas open, Improve and Suggest tags & links read it as text, and
+  approving the preview would have written text into the file and broken
+  it. They now say that the file is not a note and stop, and so does
+  Ingest. The chat's This note mode no longer reads such a file either.
 
 ## 1.0.29 — 2026-12-10
 

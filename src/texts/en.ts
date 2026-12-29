@@ -444,6 +444,7 @@ const texts = {
   'notice.nothingToRelink':
     'Nothing to relink — every link is already mutual, and no new matches were found.',
   'notice.openNoteFirst': 'Open a note first.',
+  'notice.notesOnly': '{name} is not a note. This works on Markdown notes only.',
   'notice.pageWritten': 'Wiki page written: {path}',
   'notice.passesFailed':
     '{failed} of {passes} passes failed; those sections are unchanged in the preview. Press Cmd/Ctrl+Opt+I for the full error.',

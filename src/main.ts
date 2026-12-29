@@ -1,4 +1,5 @@
 import { addIcon, apiVersion, App, debounce, FileSystemAdapter, FuzzySuggestModal, getLanguage, MarkdownView, Notice, Platform, Plugin, setIcon, TFile, TFolder, WorkspaceLeaf } from 'obsidian';
+import { noteOnly } from './active-note';
 import { resolveLanguage, said, say, sayN, setLanguage, t, tEn, tn, type Said } from './i18n';
 import { confineFilesystemTo, fs, http, path, type Bytes, type HttpServer } from './node-api';
 import type { Engine } from '@litert-lm/core';
@@ -1512,17 +1513,22 @@ export default class LiteRtSpikePlugin extends Plugin {
     return this.wasmLoadPromise;
   }
 
+  /** The open note. Says why and returns null when there is none, or when the open file is not a note. */
+  private activeNote(): TFile | null {
+    const open = this.app.workspace.getActiveFile();
+    const note = noteOnly(open);
+    if (!note) notify('warn', open ? t('notice.notesOnly', { name: open.name }) : t('notice.openNoteFirst'));
+    return note;
+  }
+
   // This-note write action (issue #6): suggest tags + wiki links for the
   // active note. Same generate→preview→confirm shape as ingest, but it edits
   // the raw note — tags merged into frontmatter via the safe processFrontMatter
   // API (no hand-rolled YAML), links appended as a Related section only if the
   // note doesn't already have one. Nothing is written until the user approves.
   async suggestTagsAndLinks() {
-    const file = this.app.workspace.getActiveFile();
-    if (!file) {
-      notify('warn', t('notice.openNoteFirst'));
-      return;
-    }
+    const file = this.activeNote();
+    if (!file) return;
     const content = await this.app.vault.read(file);
     if (precheckNote(content, undefined) !== null) {
       notify('noop', t('notice.emptySuggest'));
@@ -2875,11 +2881,8 @@ export default class LiteRtSpikePlugin extends Plugin {
   // fill it, and a method is reachable where a command body is not.
   async ingestActiveNote() {
       if (this.refuseIfBusy()) return;
-      const file = this.app.workspace.getActiveFile();
-      if (!file) {
-        notify('warn', t('notice.openNoteFirst'));
-        return;
-      }
+      const file = this.activeNote();
+      if (!file) return;
       const content = await this.app.vault.read(file);
       // Precheck gate (deterministic, no model call): skip empty,
       // frontmatter-only, and unchanged notes before the 20-40s model
@@ -3268,11 +3271,8 @@ export default class LiteRtSpikePlugin extends Plugin {
 
   async improveActiveNote() {
     if (this.refuseIfBusy()) return;
-    const file = this.app.workspace.getActiveFile();
-    if (!file) {
-      notify('warn', t('notice.openNoteFirst'));
-      return;
-    }
+    const file = this.activeNote();
+    if (!file) return;
     // With a selection active, improve just the selection — still the way to
     // aim Improve at one section instead of the whole note.
     const mdView = this.app.workspace
