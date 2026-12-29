@@ -148,7 +148,7 @@ Everything it writes is plain markdown in your vault — nothing is locked in a 
 
 <p align="center"><img src="assets/poster/poster-p02.png" alt="Wiki mode: the index open in the editor while the panel answers a question spanning four pages, each named in the Sources row." width="900"></p>
 
-Click the book-and-spark ribbon icon to open the side panel. Three modes, switched from the empty panel's **Answer from** list or, once you are talking, the **This note ▾** button under the box. Each reads a different thing, and the chip under the panel title says which, with a live count — *Your notes · 379 files*, or *gemma-wiki/ · 12 cards, 2 concept pages* — so the two wide modes never look the same:
+Click the book-and-spark ribbon icon to open the side panel. Three modes, switched from the empty panel's **Answer from** list or, once you are talking, the mode button under the box (**Vault ▾** when the panel opens). Each reads a different thing, and the chip under the panel title says which, with a live count — *Your notes · 379 files*, or *gemma-wiki/ · 12 cards, 2 concept pages* — so the two wide modes never look the same:
 
 - **This note** — answers strictly from the currently open note.
 - **Vault** (default) — searches every raw note in your vault, lexically, by title, tags, headings and body; the wiki folder is excluded. Notes matched: the answer opens with **From your notes** and a Sources row, then **Gemma 4 E4B adds** its own answer under a warning. Nothing matched: one line says so, names any note that mentions the subject in passing, and stops — Gemma 4 E4B is not asked, because an answer it invented under a line reporting your notes had nothing is two different things one after the other. A button asks it anyway. Asked *which* notes cover something, it lists them as links first and the model adds a line each — the plugin finds, the model reads; a 4B model cannot search a vault and is never asked to. Asked what the vault *is*, with nothing to match, it answers from the folder layout and the most recently edited titles. A **Notes first** box sits beside the mode button, unticked by default: the question goes straight to Gemma 4 E4B with no search, and the chip under the title says so. Tick it to search your notes first as described above; it unticks itself again whenever you return to Vault.
@@ -157,6 +157,8 @@ Click the book-and-spark ribbon icon to open the side panel. Three modes, switch
 In every mode: answers stream in from a model running inside Obsidian's own process, every answer ends with a deterministic **Sources** row (clickable — listed by the plugin, not left to the model to cite), per-message **copy / regenerate / save-as-note** actions, and a **save-conversation** button in the panel header that keeps the whole thread — the questions included, which are the half you cannot reconstruct from the answers. Beside it, **＋** starts a new chat and moves the current one into **🕘 history**: the last 30 threads, searchable, each reopened where it left off or deleted on its own. History lives in the plugin's own folder, not in your vault — nothing is written among your notes unless you save it there. Both modes refuse honestly when the material doesn't answer a question about your notes, and both will explain a term your material uses instead of repeating it back at you — keeping what the material says separate from what the term means. **A question asked in the wrong mode is routed, not lost**: ask about your vault in This note, or something general in Wiki, and the refusal carries buttons for the modes that can answer — one click re-asks there, without retyping. Vault mode carries no such card, because it already looked. The empty panel says what the current mode reads — naming the note or the folder — and lists all three modes, one click to switch; the chips above the box offer questions of the right shape for each. A **Standing instructions** setting adds a line to every answer in every mode — a language, a length, a tone — without loosening what an answer may draw on. A **+** button attaches additional notes as removable context pills; a **⚡ skills** menu runs canned single-task prompts (*Quiz*, *Flashcards*, *Find gaps*) against the open note.
 
 **Long conversations.** A small model reads only the most recent turns. When earlier ones no longer reach it, a line above the box says how many, with **Compact** beside it: Gemma condenses the conversation so far into a short summary, shown folded in the thread, and reads that from then on in place of the turns it stands for. Typing `/` in the box lists `/compact`, `/new` and `/skills`.
+
+**Selected text and `@`.** Select a passage in a note and a **Selected text** pill appears above the box: the answer comes from that passage alone, in any mode. Type `@` to attach a note from a list that narrows as you type; it becomes the same pill the `+` button adds.
 
 ## 🔁 What to run when
 
@@ -185,7 +187,7 @@ All of these are on the command palette (<kbd>Cmd/Ctrl</kbd> + <kbd>P</kbd>) und
 
 | Command | What it does |
 |---|---|
-| **Chat with active note (local Gemma)** | Opens the chat panel — This-note / Wiki modes, questions about the selected text, `+` or `@` attachments, ⚡ skills, save-as-note. See [above](#-chat-with-your-notes--entirely-offline). |
+| **Chat with active note (local Gemma)** | Opens the chat panel — This note / Vault / Wiki modes, questions about the selected text, `+` or `@` attachments, ⚡ skills, save-as-note. See [above](#-chat-with-your-notes--entirely-offline). |
 
 **File notes into the wiki**
 
@@ -206,7 +208,7 @@ All of these are on the command palette (<kbd>Cmd/Ctrl</kbd> + <kbd>P</kbd>) und
 
 | Command | What it does |
 |---|---|
-| **Review board (low-confidence, drifted, and stale pages)** | One queue for the three ways a page goes bad: low self-rated confidence, source drift caught by `source_hash`, and staleness. |
+| **Review board (low-confidence, drifted, and stale pages)** | One queue for the three ways a page goes bad: low self-rated confidence, source drift caught by `source_hash` (a change to the text; tags, properties and link paths do not count), and staleness. |
 | **Find contradictions in wiki (local Gemma)** | Checks pages sharing a tag for claims that disagree, recently-changed pairs first. Flags with the reason quoted and **never edits**. |
 | **Provenance spot-check (local Gemma)** | Traces each key point on a page back to a sentence in the raw note, and flags what cannot be traced. Eight pages a run, chosen without the model: the ones whose mentions and key points their source note bears out least go first. |
 | **Tidy the wiki (check, then fix what you approve)** | The five maintenance commands in one. A model-free check reports orphans, dead index entries, unindexed pages, tag drift, and subjects that have enough pages for a concept page and no page yet; then four repairs — make links mutual, drop dead index entries, rebuild the tag vocabulary, apply it to existing pages — are offered together, ticked where the check found something, and run in turn behind their own previews. |
