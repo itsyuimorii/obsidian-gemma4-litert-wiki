@@ -1483,7 +1483,7 @@ export function schemaBackupsToPrune(names: string[], keep: number): string[] {
 // ---------------------------------------------------------------------------
 
 /** The shape version this build writes. Bump when adding a migration. */
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 4;
 
 type SavedSettings = Record<string, unknown>;
 
@@ -1523,6 +1523,17 @@ const MIGRATIONS: Array<(data: SavedSettings, known: ReadonlySet<string>) => Sav
   (data) => {
     const out: SavedSettings = { ...data };
     if (out.defaultMode === 'vault') out.defaultMode = 'note';
+    return out;
+  },
+  // 3 -> 4: the panel opens on Vault, as a plain chat with Gemma (Notes first
+  // starts unticked). Moving only the default would leave every existing
+  // install on the open note, because 'note' is written into data.json the
+  // first time settings are saved, so a saved 'note' is almost always the old
+  // default and not a choice. 'wiki' is left alone: nobody lands there
+  // without picking it.
+  (data) => {
+    const out: SavedSettings = { ...data };
+    if (out.defaultMode === 'note') out.defaultMode = 'vault';
     return out;
   },
 ];

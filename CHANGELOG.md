@@ -6,6 +6,17 @@ All notable changes to this plugin are recorded here. Versions follow
 
 ## Unreleased
 
+- **The panel opens on Vault, as a plain chat with Gemma.** A new install
+  now starts in Vault mode with **Notes first** unticked, so the first
+  question goes straight to Gemma 4 E4B, with no note to open first and no
+  search to wait for. Tick **Notes first** to search your notes before the
+  model answers; the box unticks itself again whenever you return to Vault.
+  While it is unticked, the chip under the title, the placeholder and the
+  box itself say that your notes are not searched. Existing installs move
+  too: a saved default of This note becomes Vault, once, on update (it was
+  almost always the old default, not a choice). A saved Wiki is kept, and
+  This note can be picked again in settings and stays picked.
+
 - **What Improve and Suggest tags & links wrote can be put back.** They are
   the two commands that write into a note you wrote, and both show a
   preview first, but a preview is read before the write and regretted

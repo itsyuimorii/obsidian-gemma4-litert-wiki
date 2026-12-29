@@ -56,29 +56,40 @@ test('an array on disk is not an object and is replaced', () => {
   assert.equal(r.changed, true);
 });
 
-test('a saved default of direct is renamed, then lands on the open note', () => {
+test('a saved default of direct is renamed, then lands on Vault', () => {
   const r = migrateSettings({ settingsVersion: 1, defaultMode: 'direct', wikiDir: 'x' }, [...KNOWN, 'defaultMode']);
-  assert.equal(r.data.defaultMode, 'note');
+  assert.equal(r.data.defaultMode, 'vault');
   assert.equal(r.data.settingsVersion, SETTINGS_VERSION);
   assert.equal(r.changed, true);
 });
 
-test('2 -> 3 puts a default of vault back on the open note', () => {
+test('2 -> 3 puts a default of vault on the open note, and 3 -> 4 back on Vault', () => {
   const r = migrateSettings({ settingsVersion: 2, defaultMode: 'vault', wikiDir: 'x' }, [...KNOWN, 'defaultMode']);
-  assert.equal(r.data.defaultMode, 'note');
+  assert.equal(r.data.defaultMode, 'vault');
   assert.equal(r.data.settingsVersion, SETTINGS_VERSION);
   assert.equal(r.changed, true);
 });
 
-test('a default of note or wiki survives every migration untouched', () => {
-  for (const mode of ['note', 'wiki']) {
-    const r = migrateSettings({ settingsVersion: 1, defaultMode: mode }, [...KNOWN, 'defaultMode']);
-    assert.equal(r.data.defaultMode, mode);
-  }
+test('a default of wiki survives every migration untouched', () => {
+  const r = migrateSettings({ settingsVersion: 1, defaultMode: 'wiki' }, [...KNOWN, 'defaultMode']);
+  assert.equal(r.data.defaultMode, 'wiki');
 });
 
-test('unversioned data with direct goes all the way to note', () => {
-  const r = migrateSettings({ defaultMode: 'direct' }, [...KNOWN, 'defaultMode']);
+test('3 -> 4 moves a saved default of note to Vault', () => {
+  const r = migrateSettings({ settingsVersion: 3, defaultMode: 'note', wikiDir: 'x' }, [...KNOWN, 'defaultMode']);
+  assert.equal(r.data.defaultMode, 'vault');
+  assert.equal(r.data.settingsVersion, SETTINGS_VERSION);
+  assert.equal(r.changed, true);
+});
+
+test('a default of note chosen after the move to 4 is kept', () => {
+  const r = migrateSettings({ settingsVersion: 4, defaultMode: 'note', wikiDir: 'x' }, [...KNOWN, 'defaultMode']);
   assert.equal(r.data.defaultMode, 'note');
+  assert.equal(r.changed, false);
+});
+
+test('unversioned data with direct goes all the way to Vault', () => {
+  const r = migrateSettings({ defaultMode: 'direct' }, [...KNOWN, 'defaultMode']);
+  assert.equal(r.data.defaultMode, 'vault');
   assert.equal(r.data.settingsVersion, SETTINGS_VERSION);
 });
