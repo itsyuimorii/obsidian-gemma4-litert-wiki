@@ -12,8 +12,10 @@ All notable changes to this plugin are recorded here. Versions follow
   search to wait for. Tick **Notes first** to search your notes before the
   model answers; the box unticks itself again whenever you return to Vault.
   While it is unticked, the chip under the title, the placeholder and the
-  box itself say that your notes are not searched. A saved default mode is
-  kept: this changes only what a new install opens on.
+  box itself say that your notes are not searched. Existing installs move
+  too: a saved default of This note becomes Vault, once, on update (it was
+  almost always the old default, not a choice). A saved Wiki is kept, and
+  This note can be picked again in settings and stays picked.
 
 - **What Improve and Suggest tags & links wrote can be put back.** They are
   the two commands that write into a note you wrote, and both show a
