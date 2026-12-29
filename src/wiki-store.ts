@@ -1,4 +1,5 @@
 import { normalizePath, TFile, Vault, type App } from 'obsidian';
+import type { ChatSelection } from './chat-input';
 import { t } from './i18n';
 import {
   DEFAULT_CONCEPT_THRESHOLD,
@@ -1466,11 +1467,14 @@ export interface ChatTurnRecord {
    * of notes goes back as one line, so the names in it do not surface as
    * "material" in a later answer about something else.
    */
-  historyText?: string;  /**
+  historyText?: string;
+  /**
    * A summary written by Compact. It stands for every turn before it under
    * the same grounding: they stay on screen, and the model reads this instead.
    */
   summary?: boolean;
+  /** On a question: the passage that was selected when it was asked. */
+  selection?: ChatSelection;
 }
 
 

@@ -43,7 +43,7 @@ const HISTORY_VERSION = 1;
  */
 export function capThread(turns: readonly ChatTurnRecord[]): ChatTurnRecord[] {
   const kept = turns.slice(-MAX_TURNS);
-  while (kept.length && kept.reduce((n, t) => n + t.content.length, 0) > MAX_CHARS) kept.shift();
+  while (kept.length && kept.reduce((n, t) => n + t.content.length + (t.selection?.text.length ?? 0), 0) > MAX_CHARS) kept.shift();
   while (kept.length && kept[0].role === 'assistant') kept.shift();
   return kept;
 }

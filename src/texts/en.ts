@@ -85,6 +85,8 @@ const texts = {
   'chat.attach': 'Add note as context',
   'chat.attachPlaceholder': 'Attach a note as context…',
   'chat.removeAttached': 'Remove',
+  'chat.selection': 'Selected text',
+  'chat.selection.tip': 'Answered from this passage only, from “{name}”',
   'chat.stop': 'Stop',
   'chat.send': 'Send (Enter)',
 

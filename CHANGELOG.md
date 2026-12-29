@@ -17,6 +17,20 @@ All notable changes to this plugin are recorded here. Versions follow
   of the turns it stands for. Nothing is removed from the screen or the
   saved thread. Typing `/` in the box lists `/compact`, `/new` and
   `/skills`.
+- **Ask about the text you have selected.** Select a passage in a note and
+  a **Selected text** pill appears above the box. While it is there the
+  answer comes from that passage, plus any notes you attached: the rest
+  of the note is not read and nothing is searched, in all three modes.
+  Deselect, or press the pill's cross, to go back to the whole note. The
+  question keeps a short quote of the passage under it.
+- **Type `@` to attach a note.** A list of notes opens above the box,
+  recent ones first, and narrows as you type. Up, Down and Enter pick
+  one, Esc closes it. The note becomes the same pill the `+` button adds.
+- **Enter no longer sends while you are choosing a word in an input
+  method.** Confirming a pinyin or kana candidate with Enter could post
+  the half-written question.
+- **An edited question stays on screen.** Editing a question and asking
+  again removed the old wording and did not draw the new one.
 
 ## 1.0.29 — 2026-12-10
 

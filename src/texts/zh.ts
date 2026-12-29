@@ -77,6 +77,8 @@ export const zh: Language = {
     'chat.attach': '添加笔记作为上下文',
     'chat.attachPlaceholder': '选择要附加为上下文的笔记…',
     'chat.removeAttached': '移除',
+    'chat.selection': '选中的文字',
+    'chat.selection.tip': '只根据「{name}」里的这段文字回答',
     'chat.stop': '停止',
     'chat.send': '发送（Enter）',
 

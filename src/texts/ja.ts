@@ -78,6 +78,8 @@ export const ja: Language = {
     'chat.attach': 'ノートを文脈として追加',
     'chat.attachPlaceholder': '文脈として添付するノート…',
     'chat.removeAttached': '外す',
+    'chat.selection': '選択したテキスト',
+    'chat.selection.tip': '「{name}」のこの部分だけをもとに答えます',
     'chat.stop': '停止',
     'chat.send': '送信（Enter）',
 
