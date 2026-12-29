@@ -17,6 +17,32 @@ All notable changes to this plugin are recorded here. Versions follow
   write, it says so and asks before removing those edits; a restore is
   recorded too, so it can be undone in turn.
 
+- **A long conversation can be compacted.** The model reads only the most
+  recent turns, about 15% of its window, and older ones dropped out
+  without a word: a follow-up to something said ten minutes earlier got
+  an answer as if it had never been said. Now, when earlier turns no
+  longer reach the model, a line above the box says how many, with
+  **Compact** beside it. Compact has Gemma condense the conversation so
+  far into a short summary, recorded in the thread (folded, and labelled
+  as what the model reads) and sent with every later question in place
+  of the turns it stands for. Nothing is removed from the screen or the
+  saved thread. Typing `/` in the box lists `/compact`, `/new` and
+  `/skills`.
+- **Ask about the text you have selected.** Select a passage in a note and
+  a **Selected text** pill appears above the box. While it is there the
+  answer comes from that passage, plus any notes you attached: the rest
+  of the note is not read and nothing is searched, in all three modes.
+  Deselect, or press the pill's cross, to go back to the whole note. The
+  question keeps a short quote of the passage under it.
+- **Type `@` to attach a note.** A list of notes opens above the box,
+  recent ones first, and narrows as you type. Up, Down and Enter pick
+  one, Esc closes it. The note becomes the same pill the `+` button adds.
+- **Enter no longer sends while you are choosing a word in an input
+  method.** Confirming a pinyin or kana candidate with Enter could post
+  the half-written question.
+- **An edited question stays on screen.** Editing a question and asking
+  again removed the old wording and did not draw the new one.
+
 ## 1.0.29 — 2026-12-10
 
 The chat stops pulling you to the bottom while you read an older answer.

@@ -15,9 +15,13 @@ import {
   stripLeadingRefusal,
   subjectOf,
   followUpQuery,
+  COMPACT_SYSTEM,
+  compactInput,
   groundingKeyFor,
   isAtBottom,
   pickHistory,
+  summaryFor,
+  unseenTurns,
   VAULT_MATCH_MIN,
   vaultHistoryText,
   weightedTerms,
@@ -29,6 +33,7 @@ import {
   ItemView,
   Menu,
   MarkdownRenderer,
+  MarkdownView,
   SuggestModal,
   getAllTags,
   setIcon,
@@ -46,6 +51,16 @@ import {
   serializeHistory,
   type ArchivedThread,
 } from './chat-archive';
+import {
+  SELECTION_RULE,
+  isImeEnter,
+  matchNotes,
+  mentionAt,
+  selectionBlock,
+  selectionForRecord,
+  selectionQuote,
+  type ChatSelection,
+} from './chat-input';
 import { textOf } from './model-output';
 import { t, tn } from './i18n';
 import type LiteRtSpikePlugin from './main';
@@ -496,6 +511,12 @@ export class ChatView extends ItemView {
   private busy = false;
   private turns: ChatTurnRecord[] = [];
   private lastQuestion: string | null = null;
+  /** The passage the last question was asked about, for Regenerate. */
+  private lastSelection: ChatSelection | null = null;
+  /** What is selected in the open note, mirrored by the pill above the input. */
+  private selection: ChatSelection | null = null;
+  /** A selection whose pill was closed: it stays closed until the selection changes. */
+  private dismissedSelection: string | null = null;
   private activeConversation: Conversation | null = null;
   private mode: ChatMode = 'note'; // overwritten from settings in onOpen
   // Whether the wiki holds any pages. Cached, because the chips are drawn
@@ -506,6 +527,10 @@ export class ChatView extends ItemView {
   /** The one mode switch under the box: names the mode, opens the menu of all three. */
   private scopeButton: HTMLButtonElement | null = null;
   private inputWrap!: HTMLElement;
+  private composerEl!: HTMLElement;
+  /** Says when earlier turns no longer reach the model, with Compact beside it. */
+  private contextHintEl!: HTMLElement;
+  private skillsButton!: HTMLButtonElement;
   /**
    * Whether new messages pull the list down with them. True while the reader
    * is at the bottom; scrolling up turns it off, so an answer streaming in, or
@@ -535,11 +560,27 @@ export class ChatView extends ItemView {
 
   private renderContextPills() {
     this.contextRow.empty();
-    if (!this.attachedFiles.length) {
+    if (!this.attachedFiles.length && !this.selection) {
       this.contextRow.hide();
       return;
     }
     this.contextRow.show();
+    if (this.selection) {
+      const pill = this.contextRow.createDiv({ cls: 'gemma4-chat-context-pill gemma4-chat-selection-pill' });
+      setIcon(pill.createSpan({ cls: 'gemma4-chat-context-pill-icon' }), 'text-quote');
+      pill.createSpan({ cls: 'gemma4-chat-selection-label', text: t('chat.selection') });
+      pill.createSpan({ cls: 'gemma4-chat-selection-text', text: selectionQuote(this.selection.text, 60) });
+      setTooltip(pill, t('chat.selection.tip', { name: this.selection.title }));
+      const x = pill.createEl('button', {
+        cls: 'gemma4-chat-context-pill-x',
+        attr: { 'aria-label': t('chat.removeAttached') },
+      });
+      setIcon(x, 'x');
+      x.addEventListener('click', () => {
+        this.dismissedSelection = this.selection?.text ?? null;
+        this.setSelection(null);
+      });
+    }
     for (const f of this.attachedFiles) {
       const pill = this.contextRow.createDiv({ cls: 'gemma4-chat-context-pill' });
       const ic = pill.createSpan({ cls: 'gemma4-chat-context-pill-icon' });
@@ -555,6 +596,155 @@ export class ChatView extends ItemView {
         this.renderContextPills();
       });
     }
+  }
+
+  private mentionEl: HTMLElement | null = null;
+  private mentionNotes: TFile[] = [];
+  private mentionIndex = 0;
+  /** Where the `@` closed with Escape is; that one stays closed while it is typed on. */
+  private mentionDismissed: number | null = null;
+
+  /** Open, refill or close the list for the `@…` at the caret. */
+  private updateMention() {
+    const at = mentionAt(this.inputEl.value, this.inputEl.selectionStart);
+    if (at?.start !== this.mentionDismissed) this.mentionDismissed = null;
+    if (!at || this.mentionDismissed !== null) {
+      this.closeMention();
+      return;
+    }
+    // The same notes "+" offers: not the ones attached, nor the open one.
+    const taken = new Set(this.attachedFiles.map((f) => f.path));
+    const active = this.app.workspace.getActiveFile();
+    if (active) taken.add(active.path);
+    const notes = matchNotes(
+      at.query,
+      this.app.vault.getMarkdownFiles().filter((f) => !taken.has(f.path)),
+      this.app.workspace.getLastOpenFiles()
+    );
+    if (!notes.length) {
+      this.closeMention();
+      return;
+    }
+    const same = notes.length === this.mentionNotes.length && notes.every((f, i) => f === this.mentionNotes[i]);
+    if (this.mentionEl && same) return;
+    this.mentionNotes = notes;
+    this.mentionIndex = 0;
+    this.drawMention();
+  }
+
+  private drawMention() {
+    if (!this.mentionEl) {
+      this.mentionEl = this.composerEl.createDiv({
+        cls: 'gemma4-mention-menu',
+        attr: { role: 'listbox', id: 'gemma4-mention-menu' },
+      });
+      this.inputEl.setAttribute('aria-controls', 'gemma4-mention-menu');
+    }
+    this.mentionEl.empty();
+    this.mentionNotes.forEach((f, i) => {
+      const on = i === this.mentionIndex;
+      const item = this.mentionEl!.createDiv({
+        cls: on ? 'gemma4-mention-item is-active' : 'gemma4-mention-item',
+        attr: { role: 'option', id: `gemma4-mention-${i}`, 'aria-selected': on ? 'true' : 'false' },
+      });
+      setIcon(item.createSpan({ cls: 'gemma4-mention-icon' }), 'file-text');
+      item.createSpan({ cls: 'gemma4-mention-name', text: f.basename });
+      item.createSpan({ cls: 'gemma4-mention-folder', text: parentOf(f.path) });
+      // On press, and without letting go of the box: a click would blur it
+      // first, and losing the focus closes the list.
+      item.addEventListener('mousedown', (evt) => {
+        evt.preventDefault();
+        this.pickMention(i);
+      });
+    });
+    this.inputEl.setAttribute('aria-activedescendant', `gemma4-mention-${this.mentionIndex}`);
+  }
+
+  private closeMention() {
+    this.mentionEl?.remove();
+    this.mentionEl = null;
+    this.mentionNotes = [];
+    this.inputEl.removeAttribute('aria-controls');
+    this.inputEl.removeAttribute('aria-activedescendant');
+  }
+
+  /** Attach the note and take the typed `@…` back out of the question. */
+  private pickMention(index: number) {
+    const file = this.mentionNotes[index];
+    const caret = this.inputEl.selectionStart;
+    const at = mentionAt(this.inputEl.value, caret);
+    this.closeMention();
+    if (!file || !at) return;
+    const { value } = this.inputEl;
+    this.inputEl.value = value.slice(0, at.start) + value.slice(caret);
+    this.inputEl.setSelectionRange(at.start, at.start);
+    this.autoGrowInput();
+    this.attachedFiles.push(file);
+    this.renderContextPills();
+    this.updateContextHint();
+  }
+
+  /** The keys the open list takes for itself. True when it took this one. */
+  private mentionKey(evt: KeyboardEvent): boolean {
+    if (!this.mentionEl || isImeEnter(evt)) return false;
+    const n = this.mentionNotes.length;
+    if (evt.key === 'ArrowDown' || evt.key === 'ArrowUp') {
+      this.mentionIndex = (this.mentionIndex + (evt.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      this.drawMention();
+    } else if ((evt.key === 'Enter' && !evt.shiftKey) || (evt.key === 'Tab' && !evt.shiftKey)) {
+      this.pickMention(this.mentionIndex);
+    } else if (evt.key === 'Escape') {
+      this.mentionDismissed = mentionAt(this.inputEl.value, this.inputEl.selectionStart)?.start ?? null;
+      this.closeMention();
+    } else {
+      return false;
+    }
+    evt.preventDefault();
+    evt.stopPropagation();
+    return true;
+  }
+
+  private setSelection(next: ChatSelection | null) {
+    if (next?.text === this.selection?.text && next?.path === this.selection?.path) return;
+    this.selection = next;
+    this.renderContextPills();
+    this.updateContextHint();
+  }
+
+  /**
+   * Follow the selection in the open note.
+   *
+   * Working in this panel is not deselecting: a click into the input box
+   * collapses the page's selection in reading view, and that is the very
+   * moment the passage is needed. So nothing is read while the focus is in
+   * here, or while the panel itself is the active view.
+   */
+  private trackSelection() {
+    const doc = this.containerEl.ownerDocument;
+    if (this.containerEl.contains(doc.activeElement)) return;
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    const file = view?.file;
+    if (!view || !file) {
+      // The note it came from is no longer the open one: a passage nobody can
+      // see any more is not what the next question is about.
+      if (this.selection && this.app.workspace.getActiveFile()?.path !== this.selection.path) this.setSelection(null);
+      return;
+    }
+    let text: string;
+    if (view.getMode() === 'preview') {
+      const picked = view.containerEl.ownerDocument.getSelection();
+      text = picked && view.containerEl.contains(picked.anchorNode) ? picked.toString() : '';
+    } else {
+      text = view.editor.getSelection();
+    }
+    if (!text.trim()) {
+      this.dismissedSelection = null;
+      this.setSelection(null);
+      return;
+    }
+    if (text === this.dismissedSelection) return;
+    this.dismissedSelection = null;
+    this.setSelection({ text, path: file.path, title: file.basename });
   }
 
   private async readAttachments(): Promise<{
@@ -868,7 +1058,13 @@ export class ChatView extends ItemView {
       return;
     }
     if (spec.ask) {
-      void this.handleSend({ text: spec.ask, wholeWiki: spec.wholeWiki, promptLabel: spec.label });
+      void this.handleSend({
+        text: spec.ask,
+        wholeWiki: spec.wholeWiki,
+        promptLabel: spec.label,
+        // The chips in Vault and Wiki mode ask about the collection.
+        ignoreSelection: this.mode !== 'note',
+      });
       return;
     }
     if (spec.action === 'scan') return void this.plugin.scanAndReviewIngest();
@@ -1009,9 +1205,11 @@ export class ChatView extends ItemView {
 
   private showEmptyThread() {
     this.lastQuestion = null;
+    this.lastSelection = null;
     this.turns = [];
     this.messagesEl.empty();
     this.buildEmptyState();
+    this.updateContextHint();
     this.scrollToBottom({ force: true });
     // The saved copy goes too, or the next open would bring the thread back.
     void this.persistThread();
@@ -1120,8 +1318,13 @@ export class ChatView extends ItemView {
     for (let i = 0; i < saved.length; i++) {
       const turn = saved[i];
       if (turn.role === 'user') {
-        this.appendUserMessage(turn.content);
+        this.appendUserMessage(turn.content, turn.selection);
         this.lastQuestion = turn.content;
+        this.lastSelection = turn.selection ?? null;
+        continue;
+      }
+      if (turn.summary) {
+        await this.appendSummaryMessage(turn.content);
         continue;
       }
       const { body, row } = this.appendAssistantMessage();
@@ -1154,7 +1357,7 @@ export class ChatView extends ItemView {
     // under material they were never about — the one thing its Sources row
     // exists to prevent. So it is stated, and the user decides.
     const was = [...saved].reverse().find((t) => t.grounding)?.grounding;
-    const now = this.groundingKey(false, false);
+    const now = this.groundingKey(false, false, this.selection);
     // `now` must name a real note, not just be in note mode: with nothing
     // open the key is a bare "note:", and the notice would claim the panel is
     // grounded in a note the user does not have open.
@@ -1165,6 +1368,7 @@ export class ChatView extends ItemView {
       this.appendInfoMessage(t('chat.restored.moved', { lead, name }));
     }
     this.scrollToBottom({ force: true });
+    this.updateContextHint();
   }
 
   private autoGrowInput() {
@@ -1280,7 +1484,10 @@ export class ChatView extends ItemView {
     this.newestButton.hide();
     this.newestButton.addEventListener('click', () => this.scrollToBottom({ force: true }));
     this.suggestionRow = inputWrap.createDiv({ cls: 'gemma4-chat-suggestion-row' });
+    this.contextHintEl = inputWrap.createDiv({ cls: 'gemma4-chat-context-hint' });
+    this.contextHintEl.hide();
     const composer = inputWrap.createDiv({ cls: 'gemma4-composer' });
+    this.composerEl = composer;
     this.contextRow = composer.createDiv({ cls: 'gemma4-chat-context-row' });
     this.contextRow.hide();
     this.inputEl = composer.createEl('textarea', {
@@ -1344,6 +1551,7 @@ export class ChatView extends ItemView {
     });
     setIcon(skillsBtn, 'zap');
     setTooltip(skillsBtn, t('chat.skills'));
+    this.skillsButton = skillsBtn;
     const SKILLS: {
       label: string;
       icon: string;
@@ -1478,7 +1686,13 @@ export class ChatView extends ItemView {
             });
           });
         }
-        menu.showAtMouseEvent(evt);
+        // Opened from /skills there is no pointer to open it at.
+        if (evt.clientX === 0 && evt.clientY === 0) {
+          const at = skillsBtn.getBoundingClientRect();
+          menu.showAtPosition({ x: at.left, y: at.top });
+        } else {
+          menu.showAtMouseEvent(evt);
+        }
       })();
     });
 
@@ -1512,18 +1726,40 @@ export class ChatView extends ItemView {
       this.activeConversation?.cancel();
     });
     this.inputEl.addEventListener('keydown', (evt) => {
-      if (evt.key === 'Enter' && !evt.shiftKey) {
+      if (this.mentionKey(evt)) return;
+      if (evt.key === 'Enter' && !evt.shiftKey && !isImeEnter(evt)) {
         evt.preventDefault();
+        if (this.runSlashCommand(this.inputEl.value.trim())) return;
         void this.handleSend();
       }
     });
+    // A lone "/" lists what can be typed after it.
+    this.inputEl.addEventListener('input', () => {
+      if (this.inputEl.value === '/') this.showSlashMenu();
+      this.updateMention();
+    });
+    // The caret can leave the "@…" without the text changing.
+    this.inputEl.addEventListener('click', () => this.updateMention());
+    this.inputEl.addEventListener('keyup', (evt) => {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(evt.key)) this.updateMention();
+    });
+    this.inputEl.addEventListener('blur', () => this.closeMention());
+    this.inputEl.addEventListener('focus', () => this.updateContextHint());
 
     this.registerEvent(
       this.app.workspace.on('active-leaf-change', () => {
         this.updateNoteChip();
+        this.trackSelection();
         // The empty panel names the open note, so it follows it.
         if (this.mode === 'note') void this.renderEmptyState();
       })
+    );
+    this.registerDomEvent(activeDocument, 'selectionchange', () => this.trackSelection());
+    // A note in a window of its own has its own document, and its own event.
+    this.registerEvent(
+      this.app.workspace.on('window-open', (win) =>
+        this.registerDomEvent(win.doc, 'selectionchange', () => this.trackSelection())
+      )
     );
     // A pill for a note that has been deleted is a pill that will fail the
     // next question, and every question after it. Drop it when the note goes,
@@ -1533,6 +1769,7 @@ export class ChatView extends ItemView {
         const before = this.attachedFiles.length;
         this.attachedFiles = this.attachedFiles.filter((f) => f.path !== file.path);
         if (this.attachedFiles.length !== before) this.renderContextPills();
+        if (this.selection?.path === file.path) this.setSelection(null);
       })
     );
     // The chips depend on whether the wiki holds anything, and that changes
@@ -1679,13 +1916,18 @@ export class ChatView extends ItemView {
     });
   }
 
-  private appendUserMessage(text: string) {
+  private appendUserMessage(text: string, selection?: ChatSelection | null) {
     this.emptyStateEl.hide();
     const row = this.messagesEl.createDiv({ cls: 'gemma4-chat-row gemma4-chat-row-user' });
     const bubble = row.createDiv({ cls: 'gemma4-chat-bubble-user', text });
+    // What "this" was, for whoever reads the question back later.
+    if (selection) {
+      const quote = row.createDiv({ cls: 'gemma4-chat-selection-quote', text: selectionQuote(selection.text, 140) });
+      setTooltip(quote, t('chat.selection.tip', { name: selection.title }));
+    }
     const edit = row.createEl('button', { cls: 'gemma4-chat-edit-btn', text: t('chat.edit') });
     edit.setAttribute('aria-label', t('chat.editLabel'));
-    edit.addEventListener('click', () => this.beginEdit(row, bubble, edit, text));
+    edit.addEventListener('click', () => this.beginEdit(row, bubble, edit, text, selection ?? null));
     this.scrollToBottom();
   }
 
@@ -1708,7 +1950,8 @@ export class ChatView extends ItemView {
     row: HTMLElement,
     bubble: HTMLElement,
     editBtn: HTMLElement,
-    original: string
+    original: string,
+    selection: ChatSelection | null
   ) {
     if (this.busy) return;
     bubble.hide();
@@ -1740,17 +1983,19 @@ export class ChatView extends ItemView {
       const next = area.value.trim();
       if (!next || this.busy) return;
       // Drop this row and everything after it, then re-ask. Removing the row
-      // itself matters: runGeneration draws its own question bubble, so
-      // leaving this one would show the question twice.
+      // itself matters: the new wording is drawn as a question of its own, so
+      // leaving this one would show both.
       const rows = Array.from(this.messagesEl.children);
       const from = rows.indexOf(row);
       if (from >= 0) rows.slice(from).forEach((r) => r.remove());
       this.dropTurnsFrom(original);
-      void this.runGeneration(next);
+      this.lastQuestion = next;
+      this.appendUserMessage(next, selection);
+      void this.runGeneration(next, false, false, undefined, selection);
     };
     send.addEventListener('click', submit);
     area.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !isImeEnter(e)) {
         e.preventDefault();
         submit();
       } else if (e.key === 'Escape') {
@@ -1906,7 +2151,7 @@ export class ChatView extends ItemView {
       row.remove();
       if (this.turns.at(-1)?.role === 'assistant') this.turns.pop();
       if (this.turns.at(-1)?.role === 'user') this.turns.pop();
-      void this.runGeneration(this.lastQuestion);
+      void this.runGeneration(this.lastQuestion, false, false, undefined, this.lastSelection);
     });
 
     // Karpathy's compounding rule: good answers get filed back into the
@@ -2033,7 +2278,13 @@ export class ChatView extends ItemView {
    * write; it is not a transport for text the plugin already has.
    */
   private async handleSend(
-    opts: { text?: string; wholeWiki?: boolean; promptLabel?: string; ungrounded?: boolean } = {}
+    opts: {
+      text?: string;
+      wholeWiki?: boolean;
+      promptLabel?: string;
+      ungrounded?: boolean;
+      ignoreSelection?: boolean;
+    } = {}
   ) {
     if (this.busy) return;
     // The input is the one door the greyed chips do not cover: you can type a
@@ -2053,8 +2304,15 @@ export class ChatView extends ItemView {
       this.plugin.settings.hasChatted = true;
       void this.plugin.saveSettings();
     }
-    this.appendUserMessage(question);
-    await this.runGeneration(question, opts.ungrounded ?? false, opts.wholeWiki ?? false, opts.promptLabel);
+    const selection = opts.ungrounded || opts.wholeWiki || opts.ignoreSelection ? null : this.selection;
+    this.appendUserMessage(question, selection);
+    await this.runGeneration(
+      question,
+      opts.ungrounded ?? false,
+      opts.wholeWiki ?? false,
+      opts.promptLabel,
+      selection
+    );
   }
 
   /**
@@ -2425,7 +2683,9 @@ export class ChatView extends ItemView {
     wholeWiki = false,
     historyTokens = 0,
     /** The question as retrieval should read it — see followUpQuery. */
-    searchAs = question
+    searchAs = question,
+    /** A selected passage is the material in any mode: no search, and not the rest of its note. */
+    selection: ChatSelection | null = null
   ): Promise<{
     systemPrompt: string;
     sourcePath: string;
@@ -2464,10 +2724,10 @@ export class ChatView extends ItemView {
         grounding: 'direct',
       };
     }
-    if (this.mode === 'vault') {
+    if (this.mode === 'vault' && !selection) {
       return this.buildVaultContext(question, historyTokens, searchAs);
     }
-    if (this.mode === 'wiki') {
+    if (this.mode === 'wiki' && !selection) {
       const entries = await readIndexEntries(this.app.vault);
       if (!entries.length) {
         this.appendInfoMessage(t('chat.info.wikiEmpty', { wiki: wikiDir() }), [
@@ -2576,14 +2836,17 @@ export class ChatView extends ItemView {
 
     const file = this.app.workspace.getActiveFile();
     const attachments = await this.readAttachments();
-    if (!file && !attachments.blocks) {
+    if (!file && !attachments.blocks && !selection) {
       this.appendInfoMessage(t('chat.info.noNote'));
       return null;
     }
     let noteBlock = '';
     let noteBodyChars = 0;
     const sources: { title: string; linkPath: string }[] = [];
-    if (file) {
+    if (selection) {
+      noteBlock = selectionBlock(selection);
+      sources.push({ title: selection.title, linkPath: selection.path.replace(/\.md$/, '') });
+    } else if (file) {
       const noteContent = await this.app.vault.read(file);
       // Frontmatter is not material a question can be answered from, so it
       // does not count towards whether this note has anything to say.
@@ -2591,7 +2854,7 @@ export class ChatView extends ItemView {
       noteBlock = `## Open note: ${file.basename}\n${noteContent}\n\n`;
       sources.push({ title: file.basename, linkPath: file.path.replace(/\.md$/, '') });
     }
-    sources.push(...attachments.sources);
+    sources.push(...attachments.sources.filter((a) => !sources.some((s) => s.linkPath === a.linkPath)));
     const materialBudget = Math.max(1200, this.plugin.budget('chat') - historyTokens);
     const clamped = clampToTokens(noteBlock + attachments.blocks, materialBudget);
     if (clamped.truncated) {
@@ -2629,7 +2892,8 @@ export class ChatView extends ItemView {
         // Wiki mode keeps the strict rule: a claim about a body of pages you
         // cannot eyeball is exactly where invented detail does damage, and
         // that is the mode whose Sources row is load-bearing.
-        'The note below is what the user is asking about. Answer them properly.\n\n' +
+        (selection ? SELECTION_RULE : 'The note below is what the user is asking about. ') +
+        'Answer them properly.\n\n' +
         'Never misreport the note: do not claim it says something it does not, and do not ' +
         'invent detail and present it as theirs.\n\n' +
         'If they ask a question of fact about their own material and the note does not answer ' +
@@ -2649,7 +2913,7 @@ export class ChatView extends ItemView {
         'understand the request.\n\n' +
         'Be concise. You may use markdown formatting.\n\n' +
         clamped.text,
-      sourcePath: file?.path ?? 'wiki/index.md',
+      sourcePath: selection?.path ?? file?.path ?? 'wiki/index.md',
       sources,
       // The same signal wiki mode sets, for the same reason: there is nothing
       // here to answer from. An empty or near-empty note is the note you have
@@ -2662,11 +2926,11 @@ export class ChatView extends ItemView {
       // Deliberately not set for a note with content. There the refusal is
       // the correct and complete answer, and a hatch under every good answer
       // would be an invitation to leave grounding by default.
-      noPageMatch: noteBodyChars < 80 && !attachments.blocks,
+      noPageMatch: !selection && noteBodyChars < 80 && !attachments.blocks,
       // The note IS the thread here. Attachments deliberately do not enter the
       // key: adding one extends the same conversation, and dropping history
       // because a pill appeared would surprise nobody in a good way.
-      grounding: `note:${file?.path ?? ''}`,
+      grounding: `note:${selection?.path ?? file?.path ?? ''}`,
     };
   }
 
@@ -2704,6 +2968,8 @@ export class ChatView extends ItemView {
     opts: {
       systemPrompt: string;
       history: { role: 'user' | 'assistant'; content: string }[];
+      /** What Compact condensed the earlier turns into, when it has. */
+      summary?: string | null;
       question: string;
       body: HTMLElement;
       typing: HTMLElement;
@@ -2720,7 +2986,13 @@ export class ChatView extends ItemView {
     const conversation = await engine.createConversation({
       preface: {
         messages: [
-          { role: 'system', content: opts.systemPrompt + standingInstructions(this.plugin.settings.chatInstructions) },
+          {
+            role: 'system',
+            content:
+              opts.systemPrompt +
+              standingInstructions(this.plugin.settings.chatInstructions) +
+              (opts.summary ? `\n\nEarlier in this conversation, summarized:\n${opts.summary}` : ''),
+          },
           ...opts.history.map((t) => ({ role: t.role, content: t.content })),
         ],
       },
@@ -2769,7 +3041,9 @@ export class ChatView extends ItemView {
     return { text, conversation };
   }
 
-  private groundingKey(ungrounded: boolean, wholeWiki: boolean): string {
+  private groundingKey(ungrounded: boolean, wholeWiki: boolean, selection: ChatSelection | null): string {
+    // A question about a passage belongs to its note's thread, whatever the mode.
+    if (selection && !ungrounded && !wholeWiki) return `note:${selection.path}`;
     return groundingKeyFor({
       ungrounded,
       wholeWiki,
@@ -2782,6 +3056,123 @@ export class ChatView extends ItemView {
     });
   }
 
+  /**
+   * Above the input while earlier turns no longer reach the model: how many,
+   * and Compact. Nothing said is lost either way; what changes is whether
+   * the next answer can still follow on from it, which is otherwise
+   * invisible from here.
+   */
+  private updateContextHint() {
+    if (!this.contextHintEl) return;
+    const grounding = this.groundingKey(false, false, this.selection);
+    const unseen = unseenTurns(this.turns, grounding, this.historyFor(grounding).length);
+    this.contextHintEl.empty();
+    this.contextHintEl.toggle(unseen > 0);
+    if (!unseen) return;
+    this.contextHintEl.createSpan({ text: tn('chat.compact.hint', unseen) });
+    const btn = this.contextHintEl.createEl('button', { cls: 'gemma4-chat-context-hint-btn', text: t('chat.compact.button') });
+    btn.addEventListener('click', () => void this.compact());
+  }
+
+  /** `/compact`, `/new` and `/skills` typed into the box. True when it was one. */
+  private runSlashCommand(text: string): boolean {
+    const run: Record<string, () => void> = {
+      '/compact': () => void this.compact(),
+      '/new': () => void this.newChat(),
+      '/skills': () => this.skillsButton.click(),
+    };
+    const go = run[text.toLowerCase()];
+    if (!go) return false;
+    this.inputEl.value = '';
+    this.autoGrowInput();
+    go();
+    return true;
+  }
+
+  private showSlashMenu() {
+    const menu = new Menu();
+    const items: [string, string][] = [
+      ['/compact', t('chat.slash.compact')],
+      ['/new', t('chat.slash.new')],
+      ['/skills', t('chat.slash.skills')],
+    ];
+    for (const [cmd, label] of items) {
+      menu.addItem((item) => item.setTitle(`${cmd}  ${label}`).onClick(() => this.runSlashCommand(cmd)));
+    }
+    const at = this.inputEl.getBoundingClientRect();
+    menu.showAtPosition({ x: at.left, y: at.top });
+  }
+
+  /**
+   * Condense the turns under the current grounding into a summary the model
+   * reads in their place. The turns stay on screen and in the saved thread;
+   * the summary is recorded after them, so what the next answer stands on is
+   * visible in the conversation itself.
+   */
+  private async compact() {
+    if (this.busy) return;
+    if (this.plugin.isBusy()) {
+      notify('warn', t('chat.busyWait', { what: this.plugin.runningLabel() ?? t('chat.busySomething') }));
+      return;
+    }
+    const grounding = this.groundingKey(false, false, this.selection);
+    const input = compactInput(this.turns, grounding, Math.floor(this.plugin.budget('chat') * 0.6), estimateTokens);
+    if (!input) {
+      notify('noop', t('chat.compact.nothing'));
+      return;
+    }
+    this.busy = true;
+    this.stopRequested = false;
+    this.plugin.setChatBusy(true);
+    this.sendButton.disabled = true;
+    this.stopButton.show();
+    const { body, row } = this.appendAssistantMessage();
+    body.createDiv({ cls: 'gemma4-chat-compacting', text: t('chat.compact.working') });
+    const typing = this.showTypingIndicator(body);
+    let conversation: Conversation | undefined;
+    try {
+      const engine = await this.plugin.ensureEngine(() => undefined);
+      const { SamplerType } = await import('@litert-lm/core');
+      conversation = await engine.createConversation({
+        preface: { messages: [{ role: 'system', content: COMPACT_SYSTEM }] },
+        sessionConfig: { samplerParams: { type: SamplerType.GREEDY }, maxOutputTokens: 320 },
+      });
+      this.activeConversation = conversation;
+      const message = await conversation.sendMessage(input.text);
+      const summary = textOf(message.content).trim();
+      row.remove();
+      if (!summary || this.stopRequested) return;
+      this.turns.push({ role: 'assistant', content: summary, grounding, summary: true });
+      void this.persistThread();
+      await this.appendSummaryMessage(summary);
+    } catch (err) {
+      console.error('[gemma-litert-wiki] compact failed', err);
+      typing.remove();
+      if (this.stopRequested) row.remove();
+      else body.createDiv({ cls: 'gemma4-chat-error', text: failureText(t('op.compact'), err).text });
+    } finally {
+      await conversation?.delete().catch(() => {});
+      this.releaseBusy();
+      this.updateContextHint();
+    }
+  }
+
+  /** A summary Compact wrote: folded, labelled as what the model now reads. */
+  private async appendSummaryMessage(summary: string) {
+    this.emptyStateEl.hide();
+    const row = this.messagesEl.createDiv({ cls: 'gemma4-chat-row gemma4-chat-summary' });
+    const details = row.createEl('details');
+    details.createEl('summary', { text: t('chat.compact.label') });
+    const text = details.createDiv({ cls: 'gemma4-chat-markdown' });
+    await MarkdownRenderer.render(this.app, summary, text, indexPath(), this);
+    this.scrollToBottom();
+  }
+
+  /** The ceiling history is held to: a share of the chat budget. */
+  private historyCeiling(): number {
+    return Math.max(600, Math.floor(this.plugin.budget('chat') * 0.15));
+  }
+
   private historyFor(grounding: string): { role: 'user' | 'assistant'; content: string }[] {
     // A share of the chat budget, not an addition to it. Adding on top
     // overflowed the smallest window: at a 4,096-token context the material
@@ -2789,18 +3180,33 @@ export class ChatView extends ItemView {
     // output does not fit — the kind of overrun that fails deep inside
     // generation with nothing the user can act on. What history takes here,
     // buildContext gives up in material.
-    const ceiling = Math.max(600, Math.floor(this.plugin.budget('chat') * 0.15));
-    return pickHistory(this.turns, grounding, ceiling, estimateTokens);
+    // A compacted summary is read in place of the turns before it, out of
+    // the same share.
+    const summary = summaryFor(this.turns, grounding);
+    const ceiling = this.historyCeiling() - (summary ? estimateTokens(summary) : 0);
+    return pickHistory(this.turns, grounding, Math.max(0, ceiling), estimateTokens);
   }
 
-  private async runGeneration(question: string, ungrounded = false, wholeWiki = false, promptLabel?: string) {
+  private async runGeneration(
+    question: string,
+    ungrounded = false,
+    wholeWiki = false,
+    promptLabel?: string,
+    // Off unless passed. "Ask the vault instead" under an answer about a
+    // passage has to leave the passage, or it gives the same answer again.
+    selection: ChatSelection | null = null
+  ) {
+    this.lastSelection = selection;
     // History is chosen before the material is, because the material is
     // clamped against what history leaves behind rather than the other way
     // round: a follow-up whose "that" has fallen out of context is a wrong
     // answer, while a note truncated a few hundred tokens earlier is a
     // shorter one.
-    const history = this.historyFor(this.groundingKey(ungrounded, wholeWiki));
-    const historyTokens = history.reduce((n, t) => n + estimateTokens(t.content), 0);
+    const key = this.groundingKey(ungrounded, wholeWiki, selection);
+    const history = this.historyFor(key);
+    const summary = summaryFor(this.turns, key);
+    const historyTokens =
+      history.reduce((n, t) => n + estimateTokens(t.content), 0) + (summary ? estimateTokens(summary) : 0);
     // History reaches the model; this is what reaches the search. The last
     // thing asked that is not this same question — "Ask anyway" and
     // Regenerate re-ask the same words — whatever thread it was filed under:
@@ -2811,7 +3217,7 @@ export class ChatView extends ItemView {
     // reading. Removed as soon as the context is built, so the line never
     // outlives the search it describes.
     const searching =
-      this.mode === 'vault' && !ungrounded && this.searchNotes
+      this.mode === 'vault' && !ungrounded && !selection && this.searchNotes
         ? this.messagesEl.createDiv({
             cls: 'gemma4-chat-row gemma4-chat-row-assistant gemma4-chat-searching',
             text: t('chat.searching', {
@@ -2834,7 +3240,7 @@ export class ChatView extends ItemView {
     this.sendButton.disabled = true;
     let context: Awaited<ReturnType<ChatView['buildContext']>>;
     try {
-      context = await this.buildContext(question, ungrounded, wholeWiki, historyTokens, searchAs);
+      context = await this.buildContext(question, ungrounded, wholeWiki, historyTokens, searchAs, selection);
     } catch (err) {
       // Reached by a stale attachment: readAttachments calls vault.read on a
       // note the user has since deleted. This used to escape runGeneration
@@ -2861,7 +3267,12 @@ export class ChatView extends ItemView {
     // Recorded here, not at the input box: this is the first point at which
     // the question's grounding is known, and every entry point — typing, a
     // chip, a skill, the ungrounded hatch — passes through it.
-    this.turns.push({ role: 'user', content: question, grounding: context.grounding });
+    this.turns.push({
+      role: 'user',
+      content: question,
+      grounding: context.grounding,
+      ...(selection ? { selection: selectionForRecord(selection) } : {}),
+    });
 
     // Nothing in the notes is about this, and the box says to search them.
     // Say so and stop. Answering anyway put a paragraph the model invented
@@ -2933,6 +3344,7 @@ export class ChatView extends ItemView {
       const first = await this.streamAnswer(engine, {
         systemPrompt: context.systemPrompt,
         history,
+        summary: summaryFor(this.turns, context.grounding),
         question,
         body,
         typing,
@@ -3011,6 +3423,7 @@ export class ChatView extends ItemView {
         historyText: context.vault ? vaultHistoryText(context.vault.kind, groundedPart) : undefined,
       });
       void this.persistThread();
+      this.updateContextHint();
       // Ungrounded answers can't be saved to the wiki — filing model guesses
       // as sourced pages is exactly the pollution the grounding model avoids.
       this.addAssistantActions(row, () => answer, question, context.sources, !context.ungrounded, promptLabel);
