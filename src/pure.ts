@@ -531,6 +531,8 @@ export interface HistoryTurn {
   content: string;
   grounding?: string;
   historyText?: string;
+  /** A compacted summary of the turns before it under the same grounding. */
+  summary?: boolean;
 }
 
 /**
@@ -557,6 +559,8 @@ export function pickHistory(
   for (let i = turns.length - 1; i >= 0; i--) {
     const t = turns[i];
     if (t.grounding !== grounding) continue;
+    // Everything before a summary is carried by the summary (summaryFor).
+    if (t.summary) break;
     // A thread saved before historyText existed still carries the two-part
     // answer whole; cut it at the marker the second part was joined with.
     const text =
@@ -3147,4 +3151,154 @@ export function isMissingFileError(err: unknown): boolean {
  */
 export function isAtBottom(scrollTop: number, clientHeight: number, scrollHeight: number, slack = 24): boolean {
   return scrollHeight - scrollTop - clientHeight <= slack;
+}
+
+// ---------------------------------------------------------------------------
+// AI edit history: what a note looked like before the plugin wrote into it
+
+/** One write the plugin made into a note you wrote, with the text from before it. */
+export interface AiEdit {
+  id: string;
+  path: string;
+  op: 'improve' | 'suggest' | 'restore';
+  /** Epoch milliseconds. */
+  at: number;
+  before: string;
+  /** contentHash of the note right after the write: unchanged since means safe to put back. */
+  afterHash: string;
+}
+
+export const AI_EDIT_KEEP = 50;
+export const AI_EDIT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Newest first, at most `keep`, none older than `maxAgeMs`. */
+export function pruneAiEdits(
+  edits: readonly AiEdit[],
+  now: number,
+  keep = AI_EDIT_KEEP,
+  maxAgeMs = AI_EDIT_MAX_AGE_MS
+): AiEdit[] {
+  return [...edits]
+    .filter((e) => now - e.at <= maxAgeMs)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, keep);
+}
+
+export type DiffLine = { kind: 'same' | 'add' | 'del'; text: string };
+
+/**
+ * Line diff from `a` to `b`, by longest common subsequence. Above `limit`
+ * cells the table would cost more than it is worth for a preview, so the
+ * whole of `a` reads as removed and the whole of `b` as added: still true,
+ * only less precise.
+ */
+export function diffLines(a: string, b: string, limit = 4_000_000): DiffLine[] {
+  const x = a.split('\n');
+  const y = b.split('\n');
+  // Trim the shared head and tail first: an edit usually touches a few lines
+  // of a long note, and the table is only needed for the middle.
+  let head = 0;
+  while (head < x.length && head < y.length && x[head] === y[head]) head++;
+  let tail = 0;
+  while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  const xs = x.slice(head, x.length - tail);
+  const ys = y.slice(head, y.length - tail);
+  const out: DiffLine[] = x.slice(0, head).map((text) => ({ kind: 'same', text }));
+  const n = xs.length;
+  const m = ys.length;
+  if ((n + 1) * (m + 1) > limit) {
+    out.push(...xs.map((text) => ({ kind: 'del' as const, text })));
+    out.push(...ys.map((text) => ({ kind: 'add' as const, text })));
+  } else {
+    const w = m + 1;
+    const lcs = new Uint32Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        lcs[i * w + j] = xs[i] === ys[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (xs[i] === ys[j]) {
+        out.push({ kind: 'same', text: xs[i] });
+        i++;
+        j++;
+      } else if (lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) {
+        out.push({ kind: 'del', text: xs[i++] });
+      } else {
+        out.push({ kind: 'add', text: ys[j++] });
+      }
+    }
+    while (i < n) out.push({ kind: 'del', text: xs[i++] });
+    while (j < m) out.push({ kind: 'add', text: ys[j++] });
+  }
+  out.push(...x.slice(x.length - tail).map((text) => ({ kind: 'same' as const, text })));
+  return out;
+}
+
+
+// ---------------------------------------------------------------------------
+// Compacting a long conversation
+
+/** The latest summary filed under `grounding`, which stands for every turn before it. */
+export function summaryFor(turns: readonly HistoryTurn[], grounding: string): string | null {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.grounding === grounding && t.summary) return t.content;
+  }
+  return null;
+}
+
+/**
+ * The turns under `grounding` that the model no longer sees: neither sent as
+ * history (`sent` of them are) nor carried by a summary.
+ */
+export function unseenTurns(turns: readonly HistoryTurn[], grounding: string, sent: number): number {
+  let n = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.grounding !== grounding) continue;
+    if (t.summary) break;
+    n++;
+  }
+  return Math.max(0, n - sent);
+}
+
+export const COMPACT_SYSTEM =
+  'You condense a conversation so that it can be continued later from your summary alone. ' +
+  'Write at most 120 words, as short bullet points, in the language the conversation is in. ' +
+  'Keep names, numbers, decisions, conclusions, and anything the user asked that is still open. ' +
+  'Keep the most recent answer in the most detail, because the next question will follow on from it. ' +
+  'Do not add anything that was not said. Reply with the bullet points only.';
+
+/**
+ * What the compacting call reads: the summary so far, then the turns since
+ * it, newest kept first when they do not all fit `room` tokens.
+ */
+export function compactInput(
+  turns: readonly HistoryTurn[],
+  grounding: string,
+  room: number,
+  cost: (text: string) => number
+): { text: string; turns: number } | null {
+  const lines: string[] = [];
+  let spent = 0;
+  let previous: string | null = null;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.grounding !== grounding) continue;
+    if (t.summary) {
+      previous = t.content;
+      break;
+    }
+    const line = `${t.role === 'user' ? 'User' : 'Assistant'}: ${(t.historyText ?? t.content).trim()}`;
+    const c = cost(line);
+    if (spent + c > room) break;
+    spent += c;
+    lines.unshift(line);
+  }
+  if (!lines.length) return null;
+  const head = previous ? `Summary of the conversation before this:\n${previous}\n\n` : '';
+  return { text: `${head}Conversation:\n${lines.join('\n\n')}`, turns: lines.length };
 }

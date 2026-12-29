@@ -1,4 +1,5 @@
 import { normalizePath, TFile, Vault, type App } from 'obsidian';
+import type { ChatSelection } from './chat-input';
 import { t } from './i18n';
 import {
   DEFAULT_CONCEPT_THRESHOLD,
@@ -1282,6 +1283,12 @@ export function buildChatTranscript(
       if (rest.join('\n').trim()) body.push(rest.map((l) => `> ${l}`).join('\n'));
       continue;
     }
+    // A Compact summary is the model's own restatement of the turns above
+    // it, so it is marked as that rather than passed off as another answer.
+    if (turn.summary) {
+      body.push(`> [!summary] Summary of the conversation above (written by Compact)\n${turn.content.trim().split('\n').map((l) => `> ${l}`).join('\n')}`);
+      continue;
+    }
     body.push(turn.content.trim());
     if (turn.grounding === 'direct') {
       body.push('*Answered from general knowledge, not from your notes.*');
@@ -1461,6 +1468,13 @@ export interface ChatTurnRecord {
    * "material" in a later answer about something else.
    */
   historyText?: string;
+  /**
+   * A summary written by Compact. It stands for every turn before it under
+   * the same grounding: they stay on screen, and the model reads this instead.
+   */
+  summary?: boolean;
+  /** On a question: the passage that was selected when it was asked. */
+  selection?: ChatSelection;
 }
 
 

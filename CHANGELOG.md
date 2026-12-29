@@ -6,6 +6,42 @@ All notable changes to this plugin are recorded here. Versions follow
 
 ## Unreleased
 
+- **What Improve and Suggest tags & links wrote can be put back.** They are
+  the two commands that write into a note you wrote, and both show a
+  preview first, but a preview is read before the write and regretted
+  after it. Each write now keeps the text from before it, for 30 days (the
+  last 50 writes), in the plugin's own folder rather than your vault. The
+  notice after a write has an **Undo** button, and the new **AI edit
+  history** command lists every write, shows what a restore would change,
+  and puts the earlier version back. If you edited the note after the
+  write, it says so and asks before removing those edits; a restore is
+  recorded too, so it can be undone in turn.
+
+- **A long conversation can be compacted.** The model reads only the most
+  recent turns, about 15% of its window, and older ones dropped out
+  without a word: a follow-up to something said ten minutes earlier got
+  an answer as if it had never been said. Now, when earlier turns no
+  longer reach the model, a line above the box says how many, with
+  **Compact** beside it. Compact has Gemma condense the conversation so
+  far into a short summary, recorded in the thread (folded, and labelled
+  as what the model reads) and sent with every later question in place
+  of the turns it stands for. Nothing is removed from the screen or the
+  saved thread. Typing `/` in the box lists `/compact`, `/new` and
+  `/skills`.
+- **Ask about the text you have selected.** Select a passage in a note and
+  a **Selected text** pill appears above the box. While it is there the
+  answer comes from that passage, plus any notes you attached: the rest
+  of the note is not read and nothing is searched, in all three modes.
+  Deselect, or press the pill's cross, to go back to the whole note. The
+  question keeps a short quote of the passage under it.
+- **Type `@` to attach a note.** A list of notes opens above the box,
+  recent ones first, and narrows as you type. Up, Down and Enter pick
+  one, Esc closes it. The note becomes the same pill the `+` button adds.
+- **Enter no longer sends while you are choosing a word in an input
+  method.** Confirming a pinyin or kana candidate with Enter could post
+  the half-written question.
+- **An edited question stays on screen.** Editing a question and asking
+  again removed the old wording and did not draw the new one.
 - **Commands for notes refuse any other file.** With a PDF, an image or a
   canvas open, Improve and Suggest tags & links read it as text, and
   approving the preview would have written text into the file and broken

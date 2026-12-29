@@ -65,6 +65,7 @@ import {
   type ProvenanceFlag,
 } from './provenance';
 import { buildReviewBoard, ReviewBoardModal } from './review-board';
+import { AiEditHistory, AiEditHistoryModal } from './edit-history';
 import { AutoIngestReviewModal, findIngestCandidates, ScanFolderModal, type IngestDraft } from './auto-ingest';
 import { GemmaWikiSettingTab, DEFAULT_SETTINGS, type GemmaWikiSettings } from './settings';
 import {
@@ -335,6 +336,8 @@ export default class LiteRtSpikePlugin extends Plugin {
   private tickId: number | null = null;
   private autoScanIntervalId: number | null = null;
   settings: GemmaWikiSettings = { ...DEFAULT_SETTINGS };
+  /** The text each Improve or Suggest write replaced, so it can be put back. */
+  aiEdits!: AiEditHistory;
 
   // ---------------------------------------------------------------------
   // Where a running operation lives.
@@ -582,6 +585,7 @@ export default class LiteRtSpikePlugin extends Plugin {
   }
 
   async onload() {
+    this.aiEdits = new AiEditHistory(this.app, this.manifest.dir, this.manifest.id);
     // Which build is actually running. Obsidian caches a plugin's main.js
     // until it is disabled and re-enabled, so "I rebuilt it" and "the app is
     // running it" are two different facts — and telling them apart by
@@ -854,6 +858,12 @@ export default class LiteRtSpikePlugin extends Plugin {
       id: 'litert-improve-note',
       name: t('cmd.improve'),
       callback: () => void this.improveActiveNote(),
+    });
+
+    this.addCommand({
+      id: 'litert-ai-edit-history',
+      name: t('cmd.aiEditHistory'),
+      callback: () => new AiEditHistoryModal(this.app, this.aiEdits).open(),
     });
 
     this.addCommand({
@@ -1546,6 +1556,7 @@ export default class LiteRtSpikePlugin extends Plugin {
 
       new SuggestTagsLinksModal(this.app, file.path, newTags, related, () => {
         this.runApproved(say('op.suggest'), async () => {
+          const before = await this.app.vault.read(file);
           if (newTags.length) {
             await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
               const cur = Array.isArray(fm.tags)
@@ -1563,7 +1574,7 @@ export default class LiteRtSpikePlugin extends Plugin {
               await this.app.vault.append(file, block);
             }
           }
-          notify('done', t('notice.suggestDone', { name: file.basename }));
+          await this.offerUndo(file, 'suggest', before, await this.app.vault.read(file), t('notice.suggestDone', { name: file.basename }));
           this.refreshIngestBadges();
         });
       }).open();
@@ -3241,6 +3252,23 @@ export default class LiteRtSpikePlugin extends Plugin {
   // is split on heading and blank-line boundaries into passes that each fit,
   // rewritten one pass at a time with a fresh conversation, and stitched back
   // together before the preview gate.
+  /**
+   * After a write into a note you wrote: keep the text it replaced, and say
+   * what changed with a way straight back. The notice stays a little longer
+   * than a plain "done", since it carries something to act on.
+   */
+  private async offerUndo(file: TFile, op: 'improve' | 'suggest', before: string, after: string, message: string) {
+    const edit = await this.aiEdits.record(file.path, op, before, after);
+    const notice = notify('done', message, edit ? DURATION.NORMAL : undefined);
+    if (!edit) return;
+    const undo = notice.messageEl.createEl('button', { cls: 'gemma4-notice-undo', text: t('notice.aiEdit.undo') });
+    undo.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      notice.hide();
+      void this.aiEdits.undo(edit);
+    });
+  }
+
   async improveActiveNote() {
     if (this.refuseIfBusy()) return;
     const file = this.activeNote();
@@ -3454,13 +3482,21 @@ export default class LiteRtSpikePlugin extends Plugin {
             );
             return;
           }
+          // A selection is replaced in the editor, the whole note on disk: the
+          // before and after are read from wherever the write happens.
+          let before: string;
+          let after: string;
           if (usingSelection && editor && selFrom && selTo) {
+            before = editor.getValue();
             editor.replaceRange(improved, selFrom, selTo);
+            after = editor.getValue();
           } else {
+            before = await this.app.vault.read(file);
             await this.app.vault.modify(file, improved);
+            after = improved;
           }
           await appendLog(this.app.vault, 'improve', file.basename);
-          notify('done', t('notice.noteUpdated', { name: file.basename }));
+          await this.offerUndo(file, 'improve', before, after, t('notice.noteUpdated', { name: file.basename }));
         });
       }, t('modal.preview.improveTitle'));
       // A multi-pass rewrite is minutes of GPU time. Same rule as scan: if you
