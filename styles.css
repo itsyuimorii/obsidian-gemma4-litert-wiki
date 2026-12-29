@@ -1411,6 +1411,39 @@
   height: 10px;
 }
 
+/* The selected passage: same pill, with its first words, which give way first. */
+.gemma4-chat-selection-pill {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.gemma4-chat-selection-label {
+  flex-shrink: 0;
+}
+
+.gemma4-chat-selection-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.gemma4-chat-selection-pill .gemma4-chat-context-pill-x {
+  flex-shrink: 0;
+}
+
+/* Under a question that was asked about a passage. */
+.gemma4-chat-selection-quote {
+  max-width: 85%;
+  margin-top: 4px;
+  padding: 0 8px;
+  border-right: 2px solid var(--background-modifier-border);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 /* "+" attach button, same square-outline family as expand. */
 .gemma4-chat .gemma4-chat-attach {
   display: flex;
