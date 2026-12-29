@@ -15,6 +15,7 @@ import {
   schemaBackupsToPrune,
   SCHEMA_BACKUP_KEEP,
   slugify,
+  type CardHashes,
   type ConceptSource,
   type IndexEntry,
   type WikiSchema,
@@ -187,7 +188,7 @@ export function buildWikiPage(
   sourcePath: string,
   extraction: NoteExtraction,
   related: { title: string; linkPath: string }[] = [],
-  sourceHash?: string
+  hashes: CardHashes = {}
 ): string {
   const date = new Date().toISOString().slice(0, 10);
   // Every tag can be filtered away (e.g. all rejected) — omit the block then.
@@ -205,7 +206,9 @@ export function buildWikiPage(
     `---\n` +
     tagsYaml +
     `source: "${sourcePath}"\n` +
-    (sourceHash ? `source_hash: ${sourceHash}\n` : '') +
+    // Quoted: a hash that happens to be all digits is a number to YAML.
+    (hashes.source ? `source_hash: "${hashes.source}"\n` : '') +
+    (hashes.note ? `note_hash: "${hashes.note}"\n` : '') +
     mentionsYaml +
     `created: ${date}\n` +
     `confidence: ${extraction.confidence}\n` +
@@ -620,6 +623,7 @@ const FOLDER_READMES: Array<[() => string, () => string]> = [
       `> |---|---|\n` +
       `> | \`source\` | The note this card was made from, wherever it lives in your vault. |\n` +
       `> | \`source_hash\` | What that note looked like at the time. **This is how drift is caught** — edit the note and the review board reports this card as out of date. |\n` +
+      `> | \`note_hash\` | The same for what the note *says*, so adding a tag or moving a file does not count as a change. |\n` +
       `> | \`confidence\` | \`high\`, \`med\` or \`low\`, written by the model about its own extraction. Anything below \`high\` lands on the review board. |\n` +
       `> | \`tags\` | One to three topics, drawn from the vocabulary in \`schema.md\`. |\n\n` +
       `> [!info] Deleting\n` +
@@ -1415,31 +1419,16 @@ export function clampToTokens(text: string, maxTokens: number): { text: string; 
   return { text: keep + '\n\n[truncated to fit the local model context]', truncated: true };
 }
 
-// path -> source_hash for every ingested page. Companion to
-// getIngestedSourcePaths; lets ingest and auto-scan tell new/changed from
-// unchanged.
-export function getIngestedSourceHashes(app: App): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const f of app.vault.getMarkdownFiles()) {
-    if (!f.path.startsWith(`${wikiDir()}/`)) continue;
-    const fm = fmOf(app, f);
-    const src = fm?.source;
-    const hash = fm?.source_hash;
-    if (typeof src === 'string' && src.length && typeof hash === 'string') map.set(src, hash);
-  }
-  return map;
-}
-
 export type PrecheckSkip = 'empty' | 'frontmatter-only' | 'unchanged' | null;
 
 // Deterministic pre-model gate: is this note worth spending a 20-40s model
 // call on? Strips a leading YAML frontmatter block to test for
-// "frontmatter-only", and compares content hash to the existing page's.
-export function precheckNote(content: string, existingHash: string | undefined): PrecheckSkip {
+// "frontmatter-only"; `unchanged` is what sameNote said about its card.
+export function precheckNote(content: string, unchanged = false): PrecheckSkip {
   if (!content.trim()) return 'empty';
   const body = content.replace(/^---\n[\s\S]*?\n---\n?/, '');
   if (!body.trim()) return 'frontmatter-only';
-  if (existingHash && contentHash(content) === existingHash) return 'unchanged';
+  if (unchanged) return 'unchanged';
   return null;
 }
 

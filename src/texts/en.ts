@@ -504,6 +504,7 @@ const texts = {
   'op.preparingAnswer': 'Preparing the answer',
   'op.relink': 'Relink',
   'op.rename': 'Rename',
+  'op.follow': 'Updating the cards of moved notes',
   'op.renameFolder': 'Renaming the wiki folder',
   'op.retag': 'Retag',
   'op.scan': 'Scan',

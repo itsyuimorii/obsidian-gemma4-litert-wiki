@@ -35,7 +35,6 @@ import {
   clampToTokens,
   cleanClippedMarkdown,
   contentHash,
-  getIngestedSourceHashes,
   getIngestedSourcePaths,
   precheckNote,
   queuePendingTags,
@@ -45,13 +44,19 @@ import {
   wikiAnswersDir,
   wikiDir,
   cardPathFor,
+  existingCardPath,
   writeSchemaWithBackup,
   writeWikiPage,
   type IndexEntry,
   type NoteExtraction,
 } from './wiki-store';
 import { findSameSubject, runLint, TidyModal, type TagHealth } from './lint';
-import { conceptClusters, isMissingFileError, type DuplicatePair } from './pure';
+import { conceptClusters, isMissingFileError, type DuplicatePair,
+  noteHash,
+  sameNote,
+  type Move,
+} from './pure';
+import { addNoteHashes, followRenames, hashesByNote, relinkMovedNotes } from './card-source';
 import {
   collectWikiPages,
   ContradictionReportModal,
@@ -690,6 +695,27 @@ export default class LiteRtSpikePlugin extends Plugin {
           this.refreshIngestBadges();
           notify('info', t('notice.folderFollowed', { path: file.path }));
         });
+      })
+    );
+
+    // A card follows its note. Moving a folder fires one event per note in it,
+    // so the moves are collected and the cards are updated in one pass.
+    let moves: Move[] = [];
+    const follow = debounce(
+      () => {
+        const batch = moves;
+        moves = [];
+        this.runApproved(say('op.follow'), async () => {
+          if (await followRenames(this.app, batch)) this.refreshIngestBadges();
+        });
+      },
+      500,
+      true
+    );
+    this.registerEvent(
+      this.app.vault.on('rename', (file, oldPath) => {
+        moves.push({ from: oldPath, to: file.path });
+        follow();
       })
     );
 
@@ -1530,7 +1556,7 @@ export default class LiteRtSpikePlugin extends Plugin {
     const file = this.activeNote();
     if (!file) return;
     const content = await this.app.vault.read(file);
-    if (precheckNote(content, undefined) !== null) {
+    if (precheckNote(content) !== null) {
       notify('noop', t('notice.emptySuggest'));
       return;
     }
@@ -1557,6 +1583,8 @@ export default class LiteRtSpikePlugin extends Plugin {
       new SuggestTagsLinksModal(this.app, file.path, newTags, related, () => {
         this.runApproved(say('op.suggest'), async () => {
           const before = await this.app.vault.read(file);
+          // While the card's hash still matches: the next lines change the file.
+          await addNoteHashes(this.app, [file]);
           if (newTags.length) {
             await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
               const cur = Array.isArray(fm.tags)
@@ -2886,11 +2914,11 @@ export default class LiteRtSpikePlugin extends Plugin {
       const content = await this.app.vault.read(file);
       // Precheck gate (deterministic, no model call): skip empty,
       // frontmatter-only, and unchanged notes before the 20-40s model
-      // call. "Unchanged" compares a content hash against the existing
-      // page's source_hash.
+      // call. "Unchanged" compares the note with the hashes on its card.
+      // A note moved outside Obsidian finds its old card first.
+      if (!existingCardPath(this.app, file.path)) await relinkMovedNotes(this.app, [file]);
       const pagePathForCheck = cardPathFor(this.app, file);
-      const existingHash = getIngestedSourceHashes(this.app).get(file.path);
-      const skip = precheckNote(content, existingHash);
+      const skip = precheckNote(content, sameNote(content, hashesByNote(this.app).get(file.path) ?? {}) === true);
       if (skip === 'empty' || skip === 'frontmatter-only') {
         notify(
           'noop',
@@ -2939,7 +2967,7 @@ export default class LiteRtSpikePlugin extends Plugin {
         );
         this.statusEnd();
 
-        const sourceHash = contentHash(content);
+        const hashes = { source: contentHash(content), note: noteHash(content) };
         const pagePath = cardPathFor(this.app, file);
         const selfLink = pagePath.replace(/\.md$/, '');
         const candidates = (await this.liveIndexEntries()).filter(
@@ -2951,7 +2979,7 @@ export default class LiteRtSpikePlugin extends Plugin {
           related = await this.pickRelatedPages(extraction.summary, candidates);
           this.statusEnd();
         }
-        const pageContent = buildWikiPage(file.basename, file.path, extraction, related, sourceHash);
+        const pageContent = buildWikiPage(file.basename, file.path, extraction, related, hashes);
         const overwriting = !!this.app.vault.getAbstractFileByPath(pagePath);
 
         const previewModal = new IngestPreviewModal(this.app, pagePath, pageContent, overwriting, () => {
@@ -3068,7 +3096,7 @@ export default class LiteRtSpikePlugin extends Plugin {
 
   private async runScanAndReview(includePrefixes: string[]) {
     this.status(t('status.scanning'));
-    const result = await findIngestCandidates(this.app, {
+    const options = {
       // Manual scan ignores the quiet period (issue #42): starting a scan
       // is an explicit ask — skipping the notes you just wrote is the opposite
       // of the intent. The quiet period only guards the background count,
@@ -3077,7 +3105,12 @@ export default class LiteRtSpikePlugin extends Plugin {
       maxPerRun: NO_SCAN_CAP,
       includePrefixes,
       excludePrefixes: this.settings.scanExclude.split(',').map((s) => s.trim()).filter(Boolean),
-    });
+    };
+    let result = await findIngestCandidates(this.app, options);
+    // Only a scan somebody asked for writes to cards; the background count never does.
+    const fresh = result.eligible.filter((c) => c.reason === 'new').map((c) => c.file);
+    if (await relinkMovedNotes(this.app, fresh)) result = await findIngestCandidates(this.app, options);
+    await addNoteHashes(this.app, result.unchanged);
     let eligible = result.eligible;
     if (!eligible.length) {
       const quietNote = result.skippedQuiet
@@ -3151,7 +3184,7 @@ export default class LiteRtSpikePlugin extends Plugin {
            if (this.scanCancelled) return;
            this.status(t('status.drafting', { i: i + 1, n, name: file.basename, step }));
         });
-        const sourceHash = contentHash(content);
+        const hashes = { source: contentHash(content), note: noteHash(content) };
         const pagePath = cardPathFor(this.app, file, reservedPaths);
         const selfLink = pagePath.replace(/\.md$/, '');
         const candidates = [...(await this.liveIndexEntries()), ...batchEntries].filter(
@@ -3170,7 +3203,7 @@ export default class LiteRtSpikePlugin extends Plugin {
           reason,
           pagePath,
           overwriting: !!this.app.vault.getAbstractFileByPath(pagePath),
-          pageContent: buildWikiPage(file.basename, file.path, extraction, related, sourceHash),
+          pageContent: buildWikiPage(file.basename, file.path, extraction, related, hashes),
           summary: extraction.summary,
           tags: extraction.tags,
           confidence: extraction.confidence,

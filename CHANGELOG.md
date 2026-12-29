@@ -16,6 +16,16 @@ All notable changes to this plugin are recorded here. Versions follow
   and puts the earlier version back. If you edited the note after the
   write, it says so and asks before removing those edits; a restore is
   recorded too, so it can be undone in turn.
+- **A card follows its note.** Rename or move a note, or the folder it is
+  in, and its card now points at the new place. Before, the note was
+  offered as new, a second card could be written for it, and the first was
+  left behind. A note moved outside Obsidian is matched to its card by
+  content on the next scan, when only one of each fits.
+- **"Source changed" means the note says something else.** Adding a tag,
+  running Suggest tags & links, or moving a note that yours links to
+  marked the card as out of date though the text was the same. Cards made
+  before this update keep the old check until a scan finds their note
+  unchanged. Editing only a note's properties no longer marks its card.
 
 - **A long conversation can be compacted.** The model reads only the most
   recent turns, about 15% of its window, and older ones dropped out
