@@ -405,6 +405,7 @@ export const ja: Language = {
     'notice.noteUpdated': 'ノートを更新しました：{name}',
     'notice.nothingToRelink': '張り直すリンクはありません — どのリンクもすでに相互で、新しい一致も見つかりませんでした。',
     'notice.openNoteFirst': '先にノートを開いてください。',
+    'notice.notesOnly': '{name} はノートではありません。この機能は Markdown ノートでのみ使えます。',
     'notice.pageWritten': 'Wiki ページを書き込みました：{path}',
     'notice.passesFailed':
       '{passes} パス中 {failed} パスが失敗しました。その部分はプレビューでも変わっていません。詳しいエラーは Cmd/Ctrl+Opt+I で確認できます。',

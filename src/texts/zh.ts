@@ -396,6 +396,7 @@ export const zh: Language = {
     'notice.noteUpdated': '笔记已更新：{name}',
     'notice.nothingToRelink': '没有需要重建的链接 — 所有链接都已是双向的，也没有找到新的匹配。',
     'notice.openNoteFirst': '请先打开一篇笔记。',
+    'notice.notesOnly': '{name} 不是笔记。这个功能只支持 Markdown 笔记。',
     'notice.pageWritten': 'wiki 页面已写入：{path}',
     'notice.passesFailed': '{passes} 轮中有 {failed} 轮失败；这些部分在预览中保持不变。按 Cmd/Ctrl+Opt+I 查看完整错误。',
     'notice.pendingGrowing': 'schema.md 的待定列表里有 {n} 个标签在等待。运行“整理 wiki”把它们并入词表 — 在那之前，相似的笔记会不断产生近似重复的标签。',

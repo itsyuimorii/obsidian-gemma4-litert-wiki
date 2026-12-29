@@ -4,6 +4,14 @@ All notable changes to this plugin are recorded here. Versions follow
 [semantic versioning](https://semver.org/); the store reads them from
 `manifest.json` and `versions.json`.
 
+## Unreleased
+
+- **Commands for notes refuse any other file.** With a PDF, an image or a
+  canvas open, Improve and Suggest tags & links read it as text, and
+  approving the preview would have written text into the file and broken
+  it. They now say that the file is not a note and stop, and so does
+  Ingest. The chat's This note mode no longer reads such a file either.
+
 ## 1.0.29 — 2026-12-10
 
 The chat stops pulling you to the bottom while you read an older answer.
