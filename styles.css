@@ -2188,6 +2188,111 @@
   margin-top: 8px;
 }
 
+/* ---------- AI edit history ---------- */
+
+.gemma4-notice-undo {
+  margin-left: 10px;
+}
+
+.gemma4-edits-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gemma4-edits-intro,
+.gemma4-edits-empty,
+.gemma4-edits-legend,
+.gemma4-edits-path {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.gemma4-edits-body {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 2fr;
+  gap: 12px;
+  min-height: 260px;
+}
+
+.gemma4-edits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 420px;
+  overflow-y: auto;
+  border-right: 1px solid var(--background-modifier-border);
+  padding-right: 8px;
+}
+
+.gemma4-edits-row {
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.gemma4-edits-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.gemma4-edits-row.is-selected {
+  background: var(--gemma4-brand-soft);
+}
+
+.gemma4-edits-row-name {
+  font-weight: var(--font-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gemma4-edits-row-meta {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.gemma4-edits-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gemma4-edits-warn {
+  color: var(--text-warning);
+  font-size: var(--font-ui-small);
+}
+
+.gemma4-edits-diff {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gemma4-edits-line.is-add {
+  color: var(--text-success);
+}
+
+.gemma4-edits-line.is-del {
+  color: var(--text-error);
+}
+
+.gemma4-edits-same {
+  color: var(--text-muted);
+}
+
+.gemma4-edits-actions {
+  display: flex;
+  gap: 8px;
+}
+
+
 /* ---------- Compact ---------- */
 
 /* Above the composer while earlier turns no longer reach the model. */

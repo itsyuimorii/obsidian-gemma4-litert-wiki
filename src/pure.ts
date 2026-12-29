@@ -3154,6 +3154,91 @@ export function isAtBottom(scrollTop: number, clientHeight: number, scrollHeight
 }
 
 // ---------------------------------------------------------------------------
+// AI edit history: what a note looked like before the plugin wrote into it
+
+/** One write the plugin made into a note you wrote, with the text from before it. */
+export interface AiEdit {
+  id: string;
+  path: string;
+  op: 'improve' | 'suggest' | 'restore';
+  /** Epoch milliseconds. */
+  at: number;
+  before: string;
+  /** contentHash of the note right after the write: unchanged since means safe to put back. */
+  afterHash: string;
+}
+
+export const AI_EDIT_KEEP = 50;
+export const AI_EDIT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Newest first, at most `keep`, none older than `maxAgeMs`. */
+export function pruneAiEdits(
+  edits: readonly AiEdit[],
+  now: number,
+  keep = AI_EDIT_KEEP,
+  maxAgeMs = AI_EDIT_MAX_AGE_MS
+): AiEdit[] {
+  return [...edits]
+    .filter((e) => now - e.at <= maxAgeMs)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, keep);
+}
+
+export type DiffLine = { kind: 'same' | 'add' | 'del'; text: string };
+
+/**
+ * Line diff from `a` to `b`, by longest common subsequence. Above `limit`
+ * cells the table would cost more than it is worth for a preview, so the
+ * whole of `a` reads as removed and the whole of `b` as added: still true,
+ * only less precise.
+ */
+export function diffLines(a: string, b: string, limit = 4_000_000): DiffLine[] {
+  const x = a.split('\n');
+  const y = b.split('\n');
+  // Trim the shared head and tail first: an edit usually touches a few lines
+  // of a long note, and the table is only needed for the middle.
+  let head = 0;
+  while (head < x.length && head < y.length && x[head] === y[head]) head++;
+  let tail = 0;
+  while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  const xs = x.slice(head, x.length - tail);
+  const ys = y.slice(head, y.length - tail);
+  const out: DiffLine[] = x.slice(0, head).map((text) => ({ kind: 'same', text }));
+  const n = xs.length;
+  const m = ys.length;
+  if ((n + 1) * (m + 1) > limit) {
+    out.push(...xs.map((text) => ({ kind: 'del' as const, text })));
+    out.push(...ys.map((text) => ({ kind: 'add' as const, text })));
+  } else {
+    const w = m + 1;
+    const lcs = new Uint32Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        lcs[i * w + j] = xs[i] === ys[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (xs[i] === ys[j]) {
+        out.push({ kind: 'same', text: xs[i] });
+        i++;
+        j++;
+      } else if (lcs[(i + 1) * w + j] >= lcs[i * w + j + 1]) {
+        out.push({ kind: 'del', text: xs[i++] });
+      } else {
+        out.push({ kind: 'add', text: ys[j++] });
+      }
+    }
+    while (i < n) out.push({ kind: 'del', text: xs[i++] });
+    while (j < m) out.push({ kind: 'add', text: ys[j++] });
+  }
+  out.push(...x.slice(x.length - tail).map((text) => ({ kind: 'same' as const, text })));
+  return out;
+}
+
+
+// ---------------------------------------------------------------------------
 // Compacting a long conversation
 
 /** The latest summary filed under `grounding`, which stands for every turn before it. */
